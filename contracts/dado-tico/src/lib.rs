@@ -1,8 +1,10 @@
 #![no_std]
+mod almacenamiento;
 mod errores;
 mod reglas;
 mod tipos;
 
+pub use almacenamiento::*;
 pub use errores::ErrorDado;
 pub use reglas::*;
 pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats};
