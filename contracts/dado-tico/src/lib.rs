@@ -1,6 +1,11 @@
 #![no_std]
 mod errores;
+mod reglas;
 mod tipos;
+
+pub use errores::ErrorDado;
+pub use reglas::*;
+pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats};
 
 use soroban_sdk::{contract, contractimpl, vec, Env, String, Vec};
 
