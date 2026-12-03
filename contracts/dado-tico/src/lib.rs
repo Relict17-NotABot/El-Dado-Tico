@@ -5,7 +5,7 @@ pub mod reglas;
 mod tipos;
 
 pub use errores::ErrorDado;
-pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats};
+pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats, TiroEvento};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 
@@ -43,7 +43,18 @@ impl DadoTicoContract {
         if stats.mejor > previas.mejor {
             almacenamiento::registrar_top(&env, &jugador, stats.mejor);
         }
-        Ok(reglas::resultado(&nuevo, valor, efecto))
+        let salida = reglas::resultado(&nuevo, valor, efecto);
+        TiroEvento {
+            jugador,
+            dia: salida.dia,
+            valor: salida.valor,
+            puntaje_dia: salida.puntaje_dia,
+            intentos: salida.intentos,
+            fin_dia: salida.fin_dia,
+            efecto: salida.efecto.clone(),
+        }
+        .publish(&env);
+        Ok(salida)
     }
 
     /// Estado del día actual del jugador (vacío si todavía no ha tirado hoy).

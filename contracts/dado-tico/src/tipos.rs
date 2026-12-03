@@ -3,7 +3,7 @@
 //! Todas las estructuras son `contracttype` para poder guardarlas en el
 //! almacenamiento de Soroban y devolverlas desde las funciones públicas.
 
-use soroban_sdk::{contracttype, Address};
+use soroban_sdk::{contractevent, contracttype, Address};
 
 /// Estado de un jugador en un día concreto.
 ///
@@ -87,6 +87,20 @@ pub enum Efecto {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResultadoTiro {
+    pub dia: u32,
+    pub valor: u32,
+    pub puntaje_dia: i64,
+    pub intentos: u32,
+    pub fin_dia: bool,
+    pub efecto: Efecto,
+}
+
+/// Evento publicado en cada tiro. Tópicos: `("dado_tico", "tiro", jugador)`.
+#[contractevent(topics = ["dado_tico", "tiro"])]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TiroEvento {
+    #[topic]
+    pub jugador: Address,
     pub dia: u32,
     pub valor: u32,
     pub puntaje_dia: i64,

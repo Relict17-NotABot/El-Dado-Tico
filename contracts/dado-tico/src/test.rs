@@ -7,7 +7,7 @@ use crate::reglas::{
     INTENTOS_POR_DIA,
 };
 use crate::tipos::{Efecto, EstadoDia, Stats};
-use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::{Address, Env};
 
 /// 2026-12-03 12:00 hora de Costa Rica (18:00 UTC).
@@ -261,4 +261,18 @@ fn consultas_reflejan_el_estado_del_jugador() {
         (stats.dia_activo, stats.puntaje_activo),
         (hoy, r.puntaje_dia)
     );
+}
+
+#[test]
+fn cada_tiro_publica_un_evento() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    for _ in 0..5 {
+        client.lanzar(&jugador);
+        let eventos = env.events().all().filter_by_contract(&client.address);
+        assert_eq!(eventos.events().len(), 1);
+    }
+    // Un tiro rechazado no publica nada.
+    assert!(client.try_lanzar(&jugador).is_err());
+    assert_eq!(env.events().all().events().len(), 0);
 }
