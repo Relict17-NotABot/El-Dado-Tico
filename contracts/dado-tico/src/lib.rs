@@ -1,15 +1,13 @@
 #![no_std]
-mod almacenamiento;
+pub mod almacenamiento;
 mod errores;
-mod reglas;
+pub mod reglas;
 mod tipos;
 
-pub use almacenamiento::*;
 pub use errores::ErrorDado;
-pub use reglas::*;
 pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats};
 
-use soroban_sdk::{contract, contractimpl, vec, Env, String, Vec};
+use soroban_sdk::{contract, contractimpl, Address, Env};
 
 #[contract]
 pub struct DadoTicoContract;
@@ -21,8 +19,29 @@ impl DadoTicoContract {
         almacenamiento::inicializar(&env);
     }
 
-    pub fn hello(env: Env, to: String) -> Vec<String> {
-        vec![&env, String::from_str(&env, "Hello"), to]
+    /// Lanza el dado para `jugador`. Máximo 5 intentos por día de Costa Rica.
+    pub fn lanzar(env: Env, jugador: Address) -> Result<ResultadoTiro, ErrorDado> {
+        jugador.require_auth();
+
+        let hoy = reglas::dia_de_timestamp(env.ledger().timestamp())?;
+        let estado = almacenamiento::leer_estado(&env, &jugador, hoy)
+            .unwrap_or_else(|| EstadoDia::nuevo(hoy));
+
+        // Valida antes de consumir aleatoriedad: sin intentos no hay tiro.
+        reglas::validar_intento(&estado)?;
+        let valor = Self::tirar_dado(&env)?;
+        let (nuevo, efecto) = reglas::aplicar_tiro(&estado, valor)?;
+
+        almacenamiento::guardar_estado(&env, &jugador, &nuevo);
+        Ok(reglas::resultado(&nuevo, valor, efecto))
+    }
+}
+
+impl DadoTicoContract {
+    /// Tiro 1..=6 con el PRNG del entorno (no apto para dinero real: ver README).
+    fn tirar_dado(env: &Env) -> Result<u32, ErrorDado> {
+        let valor: u64 = env.prng().gen_range(1..=6);
+        u32::try_from(valor).map_err(|_| ErrorDado::TiroFueraDeRango)
     }
 }
 

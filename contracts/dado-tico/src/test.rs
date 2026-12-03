@@ -4,23 +4,29 @@ use super::*;
 use crate::errores::ErrorDado;
 use crate::reglas::{aplicar_tiro, cerrar_dia, dia_de_timestamp, resultado, INTENTOS_POR_DIA};
 use crate::tipos::{Efecto, EstadoDia, Stats};
-use soroban_sdk::{vec, Env, String};
+use soroban_sdk::testutils::{Address as _, Ledger as _};
+use soroban_sdk::{Address, Env};
+
+/// 2026-12-03 12:00 hora de Costa Rica (18:00 UTC).
+const MEDIODIA_CR: u64 = 1_796_320_800;
+
+fn preparar() -> (Env, DadoTicoContractClient<'static>) {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(MEDIODIA_CR);
+    let id = env.register(DadoTicoContract, ());
+    let client = DadoTicoContractClient::new(&env, &id);
+    (env, client)
+}
 
 #[test]
-fn test() {
-    let env = Env::default();
-    let contract_id = env.register(DadoTicoContract, ());
-    let client = DadoTicoContractClient::new(&env, &contract_id);
-
-    let words = client.hello(&String::from_str(&env, "Dev"));
-    assert_eq!(
-        words,
-        vec![
-            &env,
-            String::from_str(&env, "Hello"),
-            String::from_str(&env, "Dev"),
-        ]
-    );
+fn lanzar_devuelve_un_tiro_y_suma_al_puntaje() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let r = client.lanzar(&jugador);
+    assert!((1..=6).contains(&r.valor));
+    assert_eq!(r.intentos, 1);
+    assert_eq!(r.puntaje_dia, i64::from(r.valor));
 }
 
 #[test]
@@ -60,7 +66,16 @@ fn reglas_cierran_en_el_quinto_tiro_y_rechazan_el_sexto() {
     assert_eq!(estado.intentos, 5);
     assert_eq!(estado.puntaje_dia, 15);
     assert!(estado.cerrado);
-    assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::DiaTerminado));
+    assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::SinIntentos));
+
+    let cerrado_antes = EstadoDia {
+        cerrado: true,
+        ..EstadoDia::nuevo(3)
+    };
+    assert_eq!(
+        aplicar_tiro(&cerrado_antes, 2),
+        Err(ErrorDado::DiaTerminado)
+    );
 }
 
 #[test]

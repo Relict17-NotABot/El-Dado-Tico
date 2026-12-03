@@ -21,6 +21,19 @@ pub fn dia_de_timestamp(timestamp: u64) -> Result<u32, ErrorDado> {
     u32::try_from(dias).map_err(|_| ErrorDado::DiaFueraDeRango)
 }
 
+/// Comprueba que el jugador todavía puede tirar hoy.
+pub fn validar_intento(estado: &EstadoDia) -> Result<(), ErrorDado> {
+    // Primero el límite de intentos: el sexto tiro siempre es `SinIntentos`.
+    // `DiaTerminado` queda para días cerrados antes de tiempo (tres 6).
+    if estado.intentos >= INTENTOS_POR_DIA {
+        return Err(ErrorDado::SinIntentos);
+    }
+    if estado.cerrado {
+        return Err(ErrorDado::DiaTerminado);
+    }
+    Ok(())
+}
+
 /// Aplica un tiro `1..=6` a un estado y devuelve el estado nuevo y su efecto.
 ///
 /// Funciones puras: no leen ni escriben almacenamiento. El llamador es
@@ -29,12 +42,7 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
     if !(1..=6).contains(&valor) {
         return Err(ErrorDado::TiroFueraDeRango);
     }
-    if estado.cerrado {
-        return Err(ErrorDado::DiaTerminado);
-    }
-    if estado.intentos >= INTENTOS_POR_DIA {
-        return Err(ErrorDado::SinIntentos);
-    }
+    validar_intento(estado)?;
 
     let puntos = i64::from(valor);
     let puntaje_dia = estado
