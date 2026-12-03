@@ -4,3 +4,6 @@
 .DS_Store
 *.wasm
 .env
+
+# Snapshots generados por soroban testutils
+**/test_snapshots/
