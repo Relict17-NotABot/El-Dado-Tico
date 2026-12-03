@@ -99,5 +99,30 @@ pub fn cerrar_dia(stats: &Stats, puntaje_dia: i64, dia: u32) -> Result<Stats, Er
         mejor: stats.mejor.max(acumulado),
         ultimo_dia: dia,
         dia_activo: 0,
+        puntaje_activo: 0,
     })
+}
+
+/// Cierre perezoso: si quedó un día anterior a `hoy` sin terminar, se cierra
+/// con el puntaje que tenía. Si no hay nada pendiente, devuelve las mismas stats.
+pub fn cerrar_pendiente(stats: &Stats, hoy: u32) -> Result<Stats, ErrorDado> {
+    if stats.dia_activo != 0 && stats.dia_activo < hoy {
+        cerrar_dia(stats, stats.puntaje_activo, stats.dia_activo)
+    } else {
+        Ok(stats.clone())
+    }
+}
+
+/// Refleja en las stats un tiro ya aplicado: cierra el día si terminó o
+/// lo deja marcado como activo con su puntaje parcial.
+pub fn registrar_progreso(stats: &Stats, estado: &EstadoDia) -> Result<Stats, ErrorDado> {
+    if estado.cerrado {
+        cerrar_dia(stats, estado.puntaje_dia, estado.dia)
+    } else {
+        Ok(Stats {
+            dia_activo: estado.dia,
+            puntaje_activo: estado.puntaje_dia,
+            ..stats.clone()
+        })
+    }
 }

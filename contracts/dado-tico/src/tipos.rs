@@ -46,6 +46,9 @@ pub struct Stats {
     pub ultimo_dia: u32,
     /// Día con un estado sin cerrar (0 = ninguno). Permite el cierre perezoso.
     pub dia_activo: u32,
+    /// Puntaje del día activo. Se guarda aquí (persistente) para que el cierre
+    /// perezoso funcione aunque la entrada `temporary` del día ya haya expirado.
+    pub puntaje_activo: i64,
 }
 
 /// Una entrada del ranking. Solo se guardan 10.

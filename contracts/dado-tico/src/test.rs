@@ -2,7 +2,10 @@
 
 use super::*;
 use crate::errores::ErrorDado;
-use crate::reglas::{aplicar_tiro, cerrar_dia, dia_de_timestamp, resultado, INTENTOS_POR_DIA};
+use crate::reglas::{
+    aplicar_tiro, cerrar_dia, cerrar_pendiente, dia_de_timestamp, registrar_progreso, resultado,
+    INTENTOS_POR_DIA,
+};
 use crate::tipos::{Efecto, EstadoDia, Stats};
 use soroban_sdk::testutils::{Address as _, Ledger as _};
 use soroban_sdk::{Address, Env};
@@ -97,7 +100,8 @@ fn cierre_de_dia_suma_racha_solo_si_es_consecutivo() {
         acumulado: 20,
         mejor: 20,
         ultimo_dia: 10,
-        dia_activo: 10,
+        dia_activo: 11,
+        puntaje_activo: 3,
     };
     let consecutivo = cerrar_dia(&stats, 7, 11).unwrap();
     assert_eq!(consecutivo.acumulado, 27);
@@ -193,4 +197,47 @@ fn todos_los_tiros_estan_entre_1_y_6() {
     }
     // Con 200 tiros deberían aparecer todas las caras.
     assert!(vistos[1..=6].iter().all(|v| *v));
+}
+
+#[test]
+fn cerrar_pendiente_solo_cierra_dias_anteriores() {
+    let stats = Stats {
+        acumulado: 10,
+        mejor: 10,
+        ultimo_dia: 4,
+        dia_activo: 5,
+        puntaje_activo: 9,
+    };
+    // Mismo día: no se toca.
+    assert_eq!(cerrar_pendiente(&stats, 5).unwrap(), stats);
+    // Día siguiente: se cierra el 5 con 9 puntos (consecutivo con el 4).
+    let cerrado = cerrar_pendiente(&stats, 6).unwrap();
+    assert_eq!(cerrado.acumulado, 19);
+    assert_eq!(cerrado.mejor, 19);
+    assert_eq!(cerrado.ultimo_dia, 5);
+    assert_eq!(cerrado.dia_activo, 0);
+    assert_eq!(cerrado.puntaje_activo, 0);
+}
+
+#[test]
+fn registrar_progreso_guarda_parcial_o_cierra() {
+    let stats = Stats::default();
+    let parcial = EstadoDia {
+        dia: 8,
+        intentos: 2,
+        puntaje_dia: 7,
+        cerrado: false,
+    };
+    let s1 = registrar_progreso(&stats, &parcial).unwrap();
+    assert_eq!((s1.dia_activo, s1.puntaje_activo), (8, 7));
+
+    let final_dia = EstadoDia {
+        intentos: 5,
+        puntaje_dia: 20,
+        cerrado: true,
+        ..parcial
+    };
+    let s2 = registrar_progreso(&s1, &final_dia).unwrap();
+    assert_eq!((s2.acumulado, s2.mejor, s2.ultimo_dia), (20, 20, 8));
+    assert_eq!((s2.dia_activo, s2.puntaje_activo), (0, 0));
 }
