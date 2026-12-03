@@ -276,3 +276,92 @@ fn cada_tiro_publica_un_evento() {
     assert!(client.try_lanzar(&jugador).is_err());
     assert_eq!(env.events().all().events().len(), 0);
 }
+
+/// Avanza `dias` días completos (timestamp y número de ledger).
+fn avanzar_dias(env: &Env, dias: u32) {
+    let ts = env.ledger().timestamp() + u64::from(dias) * 86_400;
+    let seq = env.ledger().sequence() + dias * crate::almacenamiento::LEDGERS_POR_DIA;
+    env.ledger().set_timestamp(ts);
+    env.ledger().set_sequence_number(seq);
+}
+
+/// Juega los 5 intentos del día y devuelve el puntaje final.
+fn jugar_dia(client: &DadoTicoContractClient, jugador: &Address) -> i64 {
+    let mut ultimo = client.lanzar(jugador);
+    while !ultimo.fin_dia {
+        ultimo = client.lanzar(jugador);
+    }
+    ultimo.puntaje_dia
+}
+
+#[test]
+fn racha_suma_dias_consecutivos_y_se_reinicia_si_salta_uno() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+
+    let a = jugar_dia(&client, &jugador);
+    let s = client.ver_jugador(&jugador);
+    assert_eq!((s.acumulado, s.mejor, s.ultimo_dia), (a, a, hoy));
+
+    avanzar_dias(&env, 1);
+    let b = jugar_dia(&client, &jugador);
+    let s = client.ver_jugador(&jugador);
+    assert_eq!(
+        (s.acumulado, s.mejor, s.ultimo_dia),
+        (a + b, a + b, hoy + 1)
+    );
+
+    // Salta el día hoy+2: la racha se reinicia, el mejor se conserva.
+    avanzar_dias(&env, 2);
+    let c = jugar_dia(&client, &jugador);
+    let s = client.ver_jugador(&jugador);
+    assert_eq!(s.acumulado, c);
+    assert_eq!(s.mejor, (a + b).max(c));
+    assert_eq!(s.ultimo_dia, hoy + 3);
+}
+
+#[test]
+fn cierre_perezoso_de_un_dia_sin_terminar() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+
+    client.lanzar(&jugador);
+    let parcial = client.lanzar(&jugador).puntaje_dia;
+    let s = client.ver_jugador(&jugador);
+    assert_eq!((s.dia_activo, s.ultimo_dia, s.acumulado), (hoy, 0, 0));
+
+    // Día siguiente: la consulta ya lo muestra cerrado, sin escribir.
+    avanzar_dias(&env, 1);
+    let vista = client.ver_jugador(&jugador);
+    assert_eq!((vista.ultimo_dia, vista.acumulado), (hoy, parcial));
+    assert_eq!(vista.dia_activo, 0);
+
+    // El primer `lanzar` del día nuevo lo cierra de verdad y es consecutivo.
+    let r = client.lanzar(&jugador);
+    let s = client.ver_jugador(&jugador);
+    assert_eq!(s.ultimo_dia, hoy);
+    assert_eq!(s.acumulado, parcial);
+    assert_eq!(s.mejor, parcial);
+    assert_eq!((s.dia_activo, s.puntaje_activo), (hoy + 1, r.puntaje_dia));
+    assert_eq!(client.ver_top().get(0).unwrap().mejor, parcial);
+}
+
+#[test]
+fn cierre_perezoso_funciona_aunque_el_estado_temporal_haya_expirado() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+
+    let parcial = client.lanzar(&jugador).puntaje_dia;
+    // 10 días después: la entrada temporary del día ya superó su TTL.
+    avanzar_dias(&env, 10);
+    let r = client.lanzar(&jugador);
+    assert_eq!(r.intentos, 1);
+    let s = client.ver_jugador(&jugador);
+    assert_eq!(
+        (s.ultimo_dia, s.acumulado, s.mejor),
+        (hoy, parcial, parcial)
+    );
+}
