@@ -8,7 +8,7 @@ use crate::reglas::{
     aplicar_tiro, cerrar_dia, cerrar_pendiente, dia_de_timestamp, registrar_progreso, resultado,
     INTENTOS_POR_DIA,
 };
-use crate::tipos::{Cadena, DataKey, Efecto, EstadoDia, Stats};
+use crate::tipos::{Cadena, DataKey, Efecto, EstadoDia, Stats, TiroPendiente};
 use soroban_sdk::testutils::storage::{Instance as _, Persistent as _, Temporary as _};
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::{Address, Env};
@@ -522,4 +522,105 @@ fn ttl_nunca_supera_max_ttl_de_la_red() {
     assert_eq!(top, maximo);
     assert_eq!(inst, maximo);
     assert!(temp <= maximo);
+}
+
+/// Aplica tiros forzados desde un día nuevo y devuelve estado y efectos.
+fn forzar(valores: &[u32]) -> (EstadoDia, std::vec::Vec<Efecto>) {
+    let mut estado = EstadoDia::nuevo(1);
+    let mut efectos = std::vec::Vec::new();
+    for v in valores {
+        let (siguiente, efecto) = aplicar_tiro(&estado, *v).unwrap();
+        estado = siguiente;
+        efectos.push(efecto);
+    }
+    (estado, efectos)
+}
+
+#[test]
+fn par_de_pares_suma_el_producto_y_reinicia_la_cadena() {
+    let (estado, efectos) = forzar(&[2, 4]);
+    assert_eq!(estado.puntaje_dia, 2 + 8);
+    assert_eq!(estado.cadena, Cadena::Vacia);
+    assert_eq!(
+        efectos,
+        [Efecto::InicioCadena(2, 2), Efecto::ParPares(2, 4, 8)]
+    );
+}
+
+#[test]
+fn par_de_impares_resta_el_producto() {
+    // 6 (+6), 6 (+36) = 42; 3 (+3) = 45; 5 (−15) = 30.
+    let (estado, efectos) = forzar(&[6, 6, 3, 5]);
+    assert_eq!(estado.puntaje_dia, 30);
+    assert_eq!(estado.cadena, Cadena::Vacia);
+    assert_eq!(efectos[3], Efecto::ParImpares(3, 5, -15));
+}
+
+#[test]
+fn puntaje_del_dia_nunca_baja_de_cero() {
+    // 3 (+3), 5 (−15) → 0, no −12.
+    let (estado, _) = forzar(&[3, 5]);
+    assert_eq!(estado.puntaje_dia, 0);
+    // Tras el piso se sigue jugando normalmente: 5 empieza cadena.
+    let (estado, _) = forzar(&[3, 5, 5]);
+    assert_eq!(estado.puntaje_dia, 5);
+    assert_eq!(
+        estado.cadena,
+        Cadena::Pendiente(TiroPendiente {
+            valor: 5,
+            par: false
+        })
+    );
+}
+
+#[test]
+fn cambio_de_paridad_empieza_cadena_nueva_y_suma_su_valor() {
+    let (estado, efectos) = forzar(&[2, 3]);
+    assert_eq!(estado.puntaje_dia, 5);
+    assert_eq!(efectos[1], Efecto::InicioCadena(3, 3));
+    assert_eq!(
+        estado.cadena,
+        Cadena::Pendiente(TiroPendiente {
+            valor: 3,
+            par: false
+        })
+    );
+    // El 3 pendiente se empareja con el siguiente impar: 5 − 3·5 → 0.
+    let (estado, _) = forzar(&[2, 3, 5]);
+    assert_eq!(estado.puntaje_dia, 0);
+}
+
+#[test]
+fn el_producto_es_solo_contra_el_tiro_anterior() {
+    // 2 (+2), 4 (+8, par completo), 6 empieza cadena (+6), 4 (+24) = 40.
+    // Si fuera acumulado (2·4·6·4) daría otra cosa.
+    let (estado, efectos) = forzar(&[2, 4, 6, 4]);
+    assert_eq!(estado.puntaje_dia, 40);
+    assert_eq!(efectos[2], Efecto::InicioCadena(6, 6));
+    assert_eq!(efectos[3], Efecto::ParPares(6, 4, 24));
+}
+
+#[test]
+fn en_fase_2_el_1_y_el_6_son_tiros_normales() {
+    // 1 y 3 son impares normales: 1 − 3 → 0 (sin regla especial del 1).
+    let (estado, _) = forzar(&[1, 3]);
+    assert_eq!(estado.puntaje_dia, 0);
+    // 1 y luego 6: solo cambia la paridad (sin jackpot todavía).
+    let (estado, efectos) = forzar(&[1, 6]);
+    assert_eq!(estado.puntaje_dia, 7);
+    assert_eq!(efectos[1], Efecto::InicioCadena(6, 6));
+    // Tres 6: 6 (+6), 6 (+36), 6 empieza cadena (+6) = 48; el día sigue.
+    let (estado, _) = forzar(&[6, 6, 6]);
+    assert_eq!(estado.puntaje_dia, 48);
+    assert!(!estado.cerrado);
+}
+
+#[test]
+fn dia_completo_con_cadenas() {
+    // 4 (+4), 2 (+8) = 12; 1 (+1) = 13; 6 (+6) = 19; 5 (+5) = 24.
+    let (estado, _) = forzar(&[4, 2, 1, 6, 5]);
+    assert_eq!(estado.puntaje_dia, 24);
+    assert_eq!(estado.intentos, 5);
+    assert!(estado.cerrado);
+    assert_eq!(aplicar_tiro(&estado, 2), Err(ErrorDado::SinIntentos));
 }
