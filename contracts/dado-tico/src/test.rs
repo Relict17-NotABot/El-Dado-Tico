@@ -8,7 +8,7 @@ use crate::reglas::{
     aplicar_tiro, cerrar_dia, cerrar_pendiente, dia_de_timestamp, registrar_progreso, resultado,
     INTENTOS_POR_DIA,
 };
-use crate::tipos::{DataKey, Efecto, EstadoDia, Stats};
+use crate::tipos::{Cadena, DataKey, Efecto, EstadoDia, Stats};
 use soroban_sdk::testutils::storage::{Instance as _, Persistent as _, Temporary as _};
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::{Address, Env};
@@ -230,6 +230,7 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
         intentos: 2,
         puntaje_dia: 7,
         cerrado: false,
+        cadena: Cadena::Vacia,
     };
     let s1 = registrar_progreso(&stats, &parcial).unwrap();
     assert_eq!((s1.dia_activo, s1.puntaje_activo), (8, 7));

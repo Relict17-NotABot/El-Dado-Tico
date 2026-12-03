@@ -61,6 +61,7 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
         puntaje_dia,
         // El quinto tiro cierra el día.
         cerrado: intentos == INTENTOS_POR_DIA,
+        cadena: estado.cadena.clone(),
     };
     Ok((nuevo, Efecto::PuntajeSimple(valor, puntos)))
 }

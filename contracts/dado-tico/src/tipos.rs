@@ -21,6 +21,51 @@ pub struct EstadoDia {
     pub puntaje_dia: i64,
     /// `true` cuando el día ya se cerró (5 tiros o tres 6 en fases futuras).
     pub cerrado: bool,
+    /// Tiro que abrió la cadena de pares/impares y espera pareja.
+    /// Se expone en `ver_estado` para que el frontend muestre la cadena en curso.
+    pub cadena: Cadena,
+}
+
+/// Equivalente a `Option<TiroPendiente>`.
+///
+/// `soroban-sdk` 30 no genera la conversión XDR (`testutils`) de un
+/// `Option<struct propio>` dentro de un `#[contracttype]`, así que se usa un
+/// enum con el mismo significado. El frontend lo recibe como unión etiquetada.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Cadena {
+    /// No hay tiro pendiente: el siguiente empieza cadena.
+    Vacia,
+    /// Hay un tiro esperando pareja de la misma paridad.
+    Pendiente(TiroPendiente),
+}
+
+impl Cadena {
+    pub fn pendiente(&self) -> Option<&TiroPendiente> {
+        match self {
+            Cadena::Vacia => None,
+            Cadena::Pendiente(t) => Some(t),
+        }
+    }
+}
+
+/// Tiro pendiente de una cadena de pares/impares.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TiroPendiente {
+    /// Valor del tiro (1..=6).
+    pub valor: u32,
+    /// `true` si el valor es par.
+    pub par: bool,
+}
+
+impl TiroPendiente {
+    pub fn de(valor: u32) -> Self {
+        Self {
+            valor,
+            par: valor.is_multiple_of(2),
+        }
+    }
 }
 
 impl EstadoDia {
@@ -30,6 +75,7 @@ impl EstadoDia {
             intentos: 0,
             puntaje_dia: 0,
             cerrado: false,
+            cadena: Cadena::Vacia,
         }
     }
 }
