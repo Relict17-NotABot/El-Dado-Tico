@@ -2,12 +2,14 @@
 extern crate std;
 
 use super::*;
+use crate::almacenamiento::{LEDGERS_POR_DIA, TTL_ESTADO_DIA, TTL_PERSISTENTE};
 use crate::errores::ErrorDado;
 use crate::reglas::{
     aplicar_tiro, cerrar_dia, cerrar_pendiente, dia_de_timestamp, registrar_progreso, resultado,
     INTENTOS_POR_DIA,
 };
-use crate::tipos::{Efecto, EstadoDia, Stats};
+use crate::tipos::{DataKey, Efecto, EstadoDia, Stats};
+use soroban_sdk::testutils::storage::{Instance as _, Persistent as _, Temporary as _};
 use soroban_sdk::testutils::{Address as _, Events as _, Ledger as _};
 use soroban_sdk::{Address, Env};
 
@@ -431,4 +433,92 @@ fn top_desde_partidas_reales_con_12_jugadores() {
     for i in 1..top.len() {
         assert!(top.get(i - 1).unwrap().mejor >= top.get(i).unwrap().mejor);
     }
+}
+
+/// TTL (temporary, jugador, top, instancia) visto desde el contrato.
+fn ttls(env: &Env, client: &DadoTicoContractClient, jugador: &Address) -> (u32, u32, u32, u32) {
+    let hoy = dia_de_timestamp(env.ledger().timestamp()).unwrap();
+    env.as_contract(&client.address, || {
+        let s = env.storage();
+        (
+            s.temporary().get_ttl(&DataKey::Dia(jugador.clone(), hoy)),
+            s.persistent().get_ttl(&DataKey::Jugador(jugador.clone())),
+            s.persistent().get_ttl(&DataKey::Top),
+            s.instance().get_ttl(),
+        )
+    })
+}
+
+#[test]
+fn ttl_temporal_cubre_al_menos_un_dia_y_persistente_queda_extendido() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    // Un día completo para que haya `mejor` y top.
+    jugar_dia(&client, &jugador);
+    avanzar_dias(&env, 1);
+    client.lanzar(&jugador);
+
+    let (temp, stats, top, inst) = ttls(&env, &client, &jugador);
+    assert!(temp >= LEDGERS_POR_DIA, "temporary {temp}");
+    assert!(temp <= TTL_ESTADO_DIA);
+    assert!(stats >= TTL_PERSISTENTE / 2, "jugador {stats}");
+    assert!(top >= TTL_PERSISTENTE / 2, "top {top}");
+    assert!(inst >= TTL_PERSISTENTE / 2, "instancia {inst}");
+}
+
+#[test]
+fn ttl_persistente_se_renueva_al_volver_a_jugar() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    client.lanzar(&jugador);
+    let antes = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Jugador(jugador.clone()))
+    });
+
+    // 20 días después el TTL ya bajó de la mitad; un tiro lo renueva.
+    avanzar_dias(&env, 20);
+    let bajo = env.as_contract(&client.address, || {
+        env.storage()
+            .persistent()
+            .get_ttl(&DataKey::Jugador(jugador.clone()))
+    });
+    assert!(bajo < antes);
+    client.lanzar(&jugador);
+    let (temp, despues, _, inst) = ttls(&env, &client, &jugador);
+    assert_eq!(despues, antes);
+    assert!(temp >= LEDGERS_POR_DIA);
+    assert!(inst >= TTL_PERSISTENTE / 2);
+}
+
+#[test]
+fn ttl_nunca_supera_max_ttl_de_la_red() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(MEDIODIA_CR);
+    // Red con un máximo artificialmente bajo (10 días) desde el despliegue.
+    env.ledger()
+        .with_mut(|l| l.max_entry_ttl = LEDGERS_POR_DIA * 10);
+    let id = env.register(DadoTicoContract, ());
+    let client = DadoTicoContractClient::new(&env, &id);
+    let jugador = Address::generate(&env);
+    jugar_dia(&client, &jugador);
+
+    let maximo = env.as_contract(&client.address, || env.storage().max_ttl());
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+    let (temp, stats, top, inst) = env.as_contract(&client.address, || {
+        let s = env.storage();
+        (
+            s.temporary().get_ttl(&DataKey::Dia(jugador.clone(), hoy)),
+            s.persistent().get_ttl(&DataKey::Jugador(jugador.clone())),
+            s.persistent().get_ttl(&DataKey::Top),
+            s.instance().get_ttl(),
+        )
+    });
+    // Se pide 30 días pero se recorta al máximo de la red.
+    assert_eq!(stats, maximo);
+    assert_eq!(top, maximo);
+    assert_eq!(inst, maximo);
+    assert!(temp <= maximo);
 }
