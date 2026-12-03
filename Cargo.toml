@@ -5,7 +5,8 @@ members = [
 ]
 
 [workspace.dependencies]
-soroban-sdk = "29"
+# Versión verificada contra la documentación oficial (docs.rs/soroban-sdk/30.0.0).
+soroban-sdk = "30.0.0"
 
 [profile.release]
 opt-level = "z"
