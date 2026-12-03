@@ -1,4 +1,5 @@
 #![cfg(test)]
+extern crate std;
 
 use super::*;
 use crate::errores::ErrorDado;
@@ -364,4 +365,70 @@ fn cierre_perezoso_funciona_aunque_el_estado_temporal_haya_expirado() {
         (s.ultimo_dia, s.acumulado, s.mejor),
         (hoy, parcial, parcial)
     );
+}
+
+#[test]
+fn top_queda_ordenado_y_recortado_a_10() {
+    let (env, client) = preparar();
+    let puntajes: [i64; 12] = [40, 5, 90, 12, 77, 3, 55, 61, 18, 99, 27, 33];
+    let mut jugadores = std::vec::Vec::new();
+    env.as_contract(&client.address, || {
+        for p in puntajes {
+            let j = Address::generate(&env);
+            crate::almacenamiento::registrar_top(&env, &j, p);
+            jugadores.push((j, p));
+        }
+    });
+
+    let top = client.ver_top();
+    assert_eq!(top.len(), 10);
+    let mejores: std::vec::Vec<i64> = top.iter().map(|e| e.mejor).collect();
+    assert_eq!(mejores, [99, 90, 77, 61, 55, 40, 33, 27, 18, 12]);
+    // Los dos más bajos (5 y 3) quedan fuera.
+    for (j, p) in &jugadores {
+        let dentro = top.iter().any(|e| e.jugador == *j);
+        assert_eq!(dentro, *p > 5, "puntaje {p}");
+    }
+}
+
+#[test]
+fn top_actualiza_al_jugador_sin_duplicarlo() {
+    let (env, client) = preparar();
+    let ana = Address::generate(&env);
+    let beto = Address::generate(&env);
+    env.as_contract(&client.address, || {
+        crate::almacenamiento::registrar_top(&env, &ana, 10);
+        crate::almacenamiento::registrar_top(&env, &beto, 20);
+        crate::almacenamiento::registrar_top(&env, &ana, 30);
+    });
+    let top = client.ver_top();
+    assert_eq!(top.len(), 2);
+    assert_eq!(
+        top.get(0).unwrap(),
+        EntradaTop {
+            jugador: ana,
+            mejor: 30
+        }
+    );
+    assert_eq!(
+        top.get(1).unwrap(),
+        EntradaTop {
+            jugador: beto,
+            mejor: 20
+        }
+    );
+}
+
+#[test]
+fn top_desde_partidas_reales_con_12_jugadores() {
+    let (env, client) = preparar();
+    for _ in 0..12 {
+        let j = Address::generate(&env);
+        jugar_dia(&client, &j);
+    }
+    let top = client.ver_top();
+    assert_eq!(top.len(), 10);
+    for i in 1..top.len() {
+        assert!(top.get(i - 1).unwrap().mejor >= top.get(i).unwrap().mejor);
+    }
 }
