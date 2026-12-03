@@ -110,3 +110,87 @@ fn cierre_de_dia_suma_racha_solo_si_es_consecutivo() {
     assert_eq!(saltado.mejor, 20);
     assert_eq!(saltado.ultimo_dia, 13);
 }
+
+#[test]
+fn quinto_intento_ok_y_sexto_falla_con_sin_intentos() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    for n in 1..=4 {
+        let r = client.lanzar(&jugador);
+        assert_eq!(r.intentos, n);
+        assert!(!r.fin_dia);
+    }
+    let quinto = client.lanzar(&jugador);
+    assert_eq!(quinto.intentos, 5);
+    assert!(quinto.fin_dia);
+    assert_eq!(client.try_lanzar(&jugador), Err(Ok(ErrorDado::SinIntentos)));
+}
+
+#[test]
+fn dos_jugadores_tienen_intentos_independientes() {
+    let (env, client) = preparar();
+    let ana = Address::generate(&env);
+    let beto = Address::generate(&env);
+    for _ in 0..5 {
+        client.lanzar(&ana);
+    }
+    assert!(client.try_lanzar(&ana).is_err());
+    let r = client.lanzar(&beto);
+    assert_eq!(r.intentos, 1);
+}
+
+#[test]
+fn cambio_de_dia_reinicia_los_intentos() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    for _ in 0..5 {
+        client.lanzar(&jugador);
+    }
+    assert!(client.try_lanzar(&jugador).is_err());
+
+    // 23:59:59 hora CR del mismo día: sigue bloqueado.
+    env.ledger().set_timestamp(MEDIODIA_CR + 12 * 3_600 - 1);
+    assert_eq!(client.try_lanzar(&jugador), Err(Ok(ErrorDado::SinIntentos)));
+
+    // Medianoche de Costa Rica: día nuevo.
+    env.ledger().set_timestamp(MEDIODIA_CR + 12 * 3_600);
+    let r = client.lanzar(&jugador);
+    assert_eq!(r.intentos, 1);
+    assert_eq!(r.dia, dia_de_timestamp(MEDIODIA_CR).unwrap() + 1);
+}
+
+#[test]
+fn lanzar_sin_autorizacion_falla() {
+    let env = Env::default();
+    env.ledger().set_timestamp(MEDIODIA_CR);
+    let id = env.register(DadoTicoContract, ());
+    let client = DadoTicoContractClient::new(&env, &id);
+    let jugador = Address::generate(&env);
+    assert!(client.try_lanzar(&jugador).is_err());
+}
+
+#[test]
+fn lanzar_requiere_la_firma_del_jugador() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    client.lanzar(&jugador);
+    let auths = env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, jugador);
+}
+
+#[test]
+fn todos_los_tiros_estan_entre_1_y_6() {
+    let (env, client) = preparar();
+    let mut vistos = [false; 7];
+    for _ in 0..40 {
+        let jugador = Address::generate(&env);
+        for _ in 0..5 {
+            let r = client.lanzar(&jugador);
+            assert!((1..=6).contains(&r.valor));
+            vistos[r.valor as usize] = true;
+        }
+    }
+    // Con 200 tiros deberían aparecer todas las caras.
+    assert!(vistos[1..=6].iter().all(|v| *v));
+}
