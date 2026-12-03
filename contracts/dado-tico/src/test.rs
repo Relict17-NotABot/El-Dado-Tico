@@ -624,3 +624,36 @@ fn dia_completo_con_cadenas() {
     assert!(estado.cerrado);
     assert_eq!(aplicar_tiro(&estado, 2), Err(ErrorDado::SinIntentos));
 }
+
+#[test]
+fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
+    let (env, client) = preparar();
+    for _ in 0..20 {
+        let jugador = Address::generate(&env);
+        let mut previo = client.ver_estado(&jugador);
+        assert_eq!(previo.cadena, Cadena::Vacia);
+        for _ in 0..5 {
+            let r = client.lanzar(&jugador);
+            let estado = client.ver_estado(&jugador);
+            let puntos = match r.efecto {
+                Efecto::InicioCadena(v, p) => {
+                    assert_eq!(v, r.valor);
+                    assert_eq!(estado.cadena, Cadena::Pendiente(TiroPendiente::de(v)));
+                    p
+                }
+                Efecto::ParPares(a, v, p) | Efecto::ParImpares(a, v, p) => {
+                    assert_eq!(v, r.valor);
+                    let pendiente = previo.cadena.pendiente().unwrap();
+                    assert_eq!(pendiente.valor, a);
+                    assert_eq!(pendiente.par, v % 2 == 0);
+                    assert_eq!(p.abs(), i64::from(a * v));
+                    assert_eq!(estado.cadena, Cadena::Vacia);
+                    p
+                }
+            };
+            assert_eq!(r.puntaje_dia, (previo.puntaje_dia + puntos).max(0));
+            assert_eq!(estado.puntaje_dia, r.puntaje_dia);
+            previo = estado;
+        }
+    }
+}
