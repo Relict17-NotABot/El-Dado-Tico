@@ -52,7 +52,7 @@ fn tiro_simple_suma_valor_al_puntaje() {
     assert_eq!(actualizado.intentos, 1);
     assert_eq!(actualizado.puntaje_dia, 4);
     assert!(!actualizado.cerrado);
-    assert_eq!(efecto, Efecto::PuntajeSimple(4, 4));
+    assert_eq!(efecto, Efecto::InicioCadena(4, 4));
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn resultado_publica_valor_efecto_y_fin_de_dia() {
     assert_eq!(salida.puntaje_dia, 6);
     assert_eq!(salida.intentos, 1);
     assert!(!salida.fin_dia);
-    assert_eq!(salida.efecto, Efecto::PuntajeSimple(6, 6));
+    assert_eq!(salida.efecto, Efecto::InicioCadena(6, 6));
 }
 
 #[test]

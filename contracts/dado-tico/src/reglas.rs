@@ -1,11 +1,11 @@
 //! Lógica pura del juego: no usa `Env`, por lo que se prueba con tiros forzados.
 //!
-//! En la Fase 1 cada tiro suma su valor al puntaje del día. Las reglas de
-//! pares/impares, el 1, el jackpot, los tres 6, la escalerita y los bloqueos
-//! se agregarán en fases siguientes cambiando solo `aplicar_tiro`.
+//! Fase 2: cadenas de pares e impares (regla 5). Las reglas del 1, el
+//! jackpot, los tres 6, la escalerita y los bloqueos se agregarán en fases
+//! siguientes, por prioridad, encima de `efecto_cadena`.
 
 use crate::errores::ErrorDado;
-use crate::tipos::{Efecto, EstadoDia, ResultadoTiro, Stats};
+use crate::tipos::{Cadena, Efecto, EstadoDia, ResultadoTiro, Stats, TiroPendiente};
 
 /// Intentos por jugador y día.
 pub const INTENTOS_POR_DIA: u32 = 5;
@@ -44,7 +44,7 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
     }
     validar_intento(estado)?;
 
-    let puntos = i64::from(valor);
+    let (efecto, puntos, cadena) = efecto_cadena(&estado.cadena, valor)?;
     let puntaje_dia = estado
         .puntaje_dia
         .checked_add(puntos)
@@ -61,9 +61,53 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
         puntaje_dia,
         // El quinto tiro cierra el día.
         cerrado: intentos == INTENTOS_POR_DIA,
-        cadena: estado.cadena.clone(),
+        cadena,
     };
-    Ok((nuevo, Efecto::PuntajeSimple(valor, puntos)))
+    Ok((nuevo, efecto))
+}
+
+/// Regla 5 (pares/impares). Devuelve el efecto, el cambio de puntaje y la
+/// cadena que queda.
+///
+/// - Sin pendiente: el tiro suma su valor y queda pendiente.
+/// - Misma paridad que el pendiente: se completa el par (pares suman,
+///   impares restan `anterior × actual`) y la cadena se vacía. El valor del
+///   tiro que completa el par no se suma aparte.
+/// - Paridad distinta: el tiro empieza cadena nueva, suma su valor y queda pendiente.
+///
+/// El producto es solo contra el tiro anterior, nunca acumulado.
+pub fn efecto_cadena(cadena: &Cadena, valor: u32) -> Result<(Efecto, i64, Cadena), ErrorDado> {
+    let actual = TiroPendiente::de(valor);
+    match cadena.pendiente() {
+        Some(anterior) if anterior.par == actual.par => {
+            let producto = i64::from(anterior.valor)
+                .checked_mul(i64::from(valor))
+                .ok_or(ErrorDado::Desbordamiento)?;
+            if actual.par {
+                Ok((
+                    Efecto::ParPares(anterior.valor, valor, producto),
+                    producto,
+                    Cadena::Vacia,
+                ))
+            } else {
+                let resta = producto.checked_neg().ok_or(ErrorDado::Desbordamiento)?;
+                Ok((
+                    Efecto::ParImpares(anterior.valor, valor, resta),
+                    resta,
+                    Cadena::Vacia,
+                ))
+            }
+        }
+        // Sin pendiente o con paridad distinta: empieza cadena nueva.
+        _ => {
+            let puntos = i64::from(valor);
+            Ok((
+                Efecto::InicioCadena(valor, puntos),
+                puntos,
+                Cadena::Pendiente(actual),
+            ))
+        }
+    }
 }
 
 /// Resultado público (y cuerpo del evento) de un tiro ya aplicado.

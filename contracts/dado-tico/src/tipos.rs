@@ -119,14 +119,18 @@ pub enum DataKey {
     Version,
 }
 
-/// Efecto aplicado por un tiro. En la Fase 1 solo existe el tiro simple;
-/// las fases siguientes agregan variantes sin cambiar la firma de `aplicar_tiro`.
+/// Efecto aplicado por un tiro. `puntos` es el cambio pedido al puntaje
+/// del día (puede ser negativo); el puntaje resultante nunca baja de 0.
+/// Las variantes del `contracttype` usan campos posicionales.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Efecto {
-    /// El tiro suma su valor al puntaje del día: `(valor, puntos)`.
-    /// Las variantes del `contracttype` usan campos posicionales.
-    PuntajeSimple(u32, i64),
+    /// El tiro empieza cadena y suma su valor: `(valor, puntos)`.
+    InicioCadena(u32, i64),
+    /// Par de pares: suma `anterior × actual`: `(anterior, actual, puntos)`.
+    ParPares(u32, u32, i64),
+    /// Par de impares: resta `anterior × actual`: `(anterior, actual, puntos < 0)`.
+    ParImpares(u32, u32, i64),
 }
 
 /// Resultado devuelto por `lanzar` y publicado como evento.
