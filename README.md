@@ -2,16 +2,26 @@
 
 Contrato Soroban (Rust, `soroban-sdk` 30.0.0) para el minijuego **El Dado Tico** en Stellar Testnet.
 
-Estado actual: **Fase 1** — cada tiro suma su valor; límite de 5 intentos por día, cierre de día
-(normal y perezoso), racha acumulada, `mejor`, top 10, consultas y eventos.
+Estado actual: **Fase 2** — cadenas de pares e impares sobre la base de la Fase 1 (límite de
+5 intentos por día, cierre de día normal y perezoso, racha acumulada, `mejor`, top 10, consultas y
+eventos).
 
-## Reglas (Fase 1)
+## Reglas (Fases 1 y 2)
 
 - Cada jugador (`Address`) tiene **5 intentos por día**.
 - El día se calcula como `(timestamp_del_ledger − 6 h) / 86400`, así que reinicia a la
   **medianoche de Costa Rica** (UTC−6).
-- Cada intento es un tiro `1..=6` con `env.prng()` y **suma su valor** al puntaje del día
-  (piso 0, aritmética `i64` checked/saturating).
+- Cada intento es un tiro `1..=6` con `env.prng()`. El puntaje del día nunca baja de 0
+  (aritmética `i64` checked/saturating).
+- **Cadenas de pares e impares** (Fase 2):
+  - Sin tiro pendiente: el tiro suma su valor y queda pendiente.
+  - Mismo tipo de paridad que el pendiente: se completa el par y la cadena se vacía.
+    Pares **suman** `anterior × actual`; impares **restan** `anterior × actual`. El valor del tiro
+    que completa el par no se suma aparte.
+  - Paridad distinta: el tiro empieza cadena nueva, suma su valor y queda pendiente.
+  - El producto es solo contra el tiro anterior, nunca acumulado.
+  - Ejemplo: `2, 4, 6, 4` → `+2, +8, +6, +24` = 40. Ejemplo: `3, 5` → `+3, −15` → 0 (piso).
+  - En esta fase el 1 es un impar normal y el 6 un par normal.
 - El **quinto intento cierra el día**. Un sexto intento falla con `ErrorDado::SinIntentos`.
 - Al cerrar el día:
   - si el día cerrado anterior fue **ayer**: `acumulado += puntaje_dia`;
@@ -21,20 +31,32 @@ Estado actual: **Fase 1** — cada tiro suma su valor; límite de 5 intentos por
   que tenía en el primer `lanzar` de un día nuevo. `ver_jugador` ya lo muestra cerrado (solo
   lectura).
 
-Las reglas de pares/impares, el 1, el jackpot, los tres 6, la escalerita y los bloqueos llegan en
-fases siguientes cambiando solo `reglas::aplicar_tiro`.
+Las reglas del 1, el jackpot, los tres 6, la escalerita y los bloqueos llegan en fases siguientes
+y se aplican **antes** que la regla de cadenas (por prioridad), dentro de `reglas::aplicar_tiro`.
 
 ## Funciones públicas
 
 | Función | Devuelve | Descripción |
 |---|---|---|
 | `lanzar(jugador)` | `ResultadoTiro` | Requiere la firma del jugador. Tira, guarda y publica `TiroEvento`. |
-| `ver_estado(jugador)` | `EstadoDia` | Intentos y puntaje del día actual. |
+| `ver_estado(jugador)` | `EstadoDia` | Intentos, puntaje y cadena pendiente del día actual. |
 | `ver_jugador(jugador)` | `Stats` | Acumulado, mejor, último día cerrado y día activo. |
 | `ver_top()` | `Vec<EntradaTop>` | Top 10 por `mejor`, de mayor a menor. |
 
 Evento por cada tiro: `TiroEvento` (`#[contractevent]`), tópicos `("dado_tico", "tiro", jugador)`
 y datos `dia, valor, puntaje_dia, intentos, fin_dia, efecto`.
+
+`Efecto` indica qué pasó en el tiro (`puntos` es el cambio pedido; el puntaje real tiene piso 0):
+
+| Variante | Campos | Significado |
+|---|---|---|
+| `InicioCadena` | `(valor, puntos)` | Empieza cadena y suma su valor. |
+| `ParPares` | `(anterior, actual, puntos)` | Completa un par de pares: suma el producto. |
+| `ParImpares` | `(anterior, actual, puntos)` | Completa un par de impares: `puntos` negativo. |
+
+`EstadoDia.cadena` es `Cadena::Vacia` o `Cadena::Pendiente(TiroPendiente { valor, par })`. Equivale
+a un `Option<TiroPendiente>`: se usa un enum porque `soroban-sdk` 30 no genera la conversión XDR de
+pruebas (`testutils`) para un `Option<struct propio>` dentro de un `#[contracttype]`.
 
 Errores propios (`#[contracterror]`): `SinIntentos`, `DiaTerminado`, `TiroFueraDeRango`,
 `DiaFueraDeRango`, `Desbordamiento`, `EstadoInvalido`.
@@ -68,7 +90,7 @@ Un día ≈ **17.280 ledgers** (5 s por ledger). Todas las extensiones usan
 ```
 contracts/dado-tico/src/
 ├── lib.rs             # Funciones públicas del contrato
-├── tipos.rs           # EstadoDia, Stats, EntradaTop, DataKey, Efecto, ResultadoTiro, TiroEvento
+├── tipos.rs           # EstadoDia, Cadena, TiroPendiente, Stats, EntradaTop, DataKey, Efecto, ...
 ├── reglas.rs          # Lógica pura (sin Env), probada con tiros forzados
 ├── errores.rs         # Errores propios con #[contracterror]
 ├── almacenamiento.rs  # Lecturas/escrituras y TTL
