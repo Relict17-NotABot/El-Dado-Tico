@@ -241,3 +241,24 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
     assert_eq!((s2.acumulado, s2.mejor, s2.ultimo_dia), (20, 20, 8));
     assert_eq!((s2.dia_activo, s2.puntaje_activo), (0, 0));
 }
+
+#[test]
+fn consultas_reflejan_el_estado_del_jugador() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+
+    assert_eq!(client.ver_estado(&jugador), EstadoDia::nuevo(hoy));
+    assert_eq!(client.ver_jugador(&jugador), Stats::default());
+    assert_eq!(client.ver_top().len(), 0);
+
+    let r = client.lanzar(&jugador);
+    let estado = client.ver_estado(&jugador);
+    assert_eq!(estado.intentos, 1);
+    assert_eq!(estado.puntaje_dia, r.puntaje_dia);
+    let stats = client.ver_jugador(&jugador);
+    assert_eq!(
+        (stats.dia_activo, stats.puntaje_activo),
+        (hoy, r.puntaje_dia)
+    );
+}

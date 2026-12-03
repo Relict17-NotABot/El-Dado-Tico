@@ -7,7 +7,7 @@ mod tipos;
 pub use errores::ErrorDado;
 pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats};
 
-use soroban_sdk::{contract, contractimpl, Address, Env};
+use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 
 #[contract]
 pub struct DadoTicoContract;
@@ -44,6 +44,25 @@ impl DadoTicoContract {
             almacenamiento::registrar_top(&env, &jugador, stats.mejor);
         }
         Ok(reglas::resultado(&nuevo, valor, efecto))
+    }
+
+    /// Estado del día actual del jugador (vacío si todavía no ha tirado hoy).
+    pub fn ver_estado(env: Env, jugador: Address) -> Result<EstadoDia, ErrorDado> {
+        let hoy = reglas::dia_de_timestamp(env.ledger().timestamp())?;
+        Ok(almacenamiento::leer_estado(&env, &jugador, hoy)
+            .unwrap_or_else(|| EstadoDia::nuevo(hoy)))
+    }
+
+    /// Estadísticas del jugador. Si tiene un día anterior sin terminar, se
+    /// muestra ya cerrado (sin escribir: el cierre real ocurre en `lanzar`).
+    pub fn ver_jugador(env: Env, jugador: Address) -> Result<Stats, ErrorDado> {
+        let hoy = reglas::dia_de_timestamp(env.ledger().timestamp())?;
+        reglas::cerrar_pendiente(&almacenamiento::leer_stats(&env, &jugador), hoy)
+    }
+
+    /// Top 10 ordenado de mayor a menor `mejor`.
+    pub fn ver_top(env: Env) -> Vec<EntradaTop> {
+        almacenamiento::leer_top(&env)
     }
 }
 
