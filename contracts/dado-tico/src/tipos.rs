@@ -1,0 +1,93 @@
+//! Tipos de datos del contrato.
+//!
+//! Todas las estructuras son `contracttype` para poder guardarlas en el
+//! almacenamiento de Soroban y devolverlas desde las funciones públicas.
+
+use soroban_sdk::{contracttype, Address};
+
+/// Estado de un jugador en un día concreto.
+///
+/// Se guarda bajo la clave `DataKey::Dia(jugador, dia)`, por lo que el número
+/// de día va siempre incluido en la clave: nunca dependemos de que expire una
+/// entrada para reiniciar el día.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EstadoDia {
+    /// Número de día (medianoche de Costa Rica).
+    pub dia: u32,
+    /// Tiros realizados hasta ahora (0..=5).
+    pub intentos: u32,
+    /// Puntaje acumulado del día; nunca baja de 0.
+    pub puntaje_dia: i64,
+    /// `true` cuando el día ya se cerró (5 tiros o tres 6 en fases futuras).
+    pub cerrado: bool,
+}
+
+impl EstadoDia {
+    pub fn nuevo(dia: u32) -> Self {
+        Self {
+            dia,
+            intentos: 0,
+            puntaje_dia: 0,
+            cerrado: false,
+        }
+    }
+}
+
+/// Estadísticas persistentes de un jugador.
+#[contracttype]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct Stats {
+    /// Racha acumulada (se reinicia si el jugador salta un día).
+    pub acumulado: i64,
+    /// Mejor acumulado histórico; ordena el top 10.
+    pub mejor: i64,
+    /// Último día cerrado (0 = ninguno).
+    pub ultimo_dia: u32,
+    /// Día con un estado sin cerrar (0 = ninguno). Permite el cierre perezoso.
+    pub dia_activo: u32,
+}
+
+/// Una entrada del ranking. Solo se guardan 10.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EntradaTop {
+    pub jugador: Address,
+    pub mejor: i64,
+}
+
+/// Claves del almacenamiento del contrato.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DataKey {
+    /// Estado temporal de un jugador en un día.
+    Dia(Address, u32),
+    /// Estadísticas persistentes de un jugador.
+    Jugador(Address),
+    /// Ranking persistente (máximo 10 entradas).
+    Top,
+    /// Versión del contrato, en almacenamiento de instancia.
+    Version,
+}
+
+/// Efecto aplicado por un tiro. En la Fase 1 solo existe el tiro simple;
+/// las fases siguientes agregan variantes sin cambiar la firma de `aplicar_tiro`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Efecto {
+    /// El tiro suma su valor al puntaje del día: `(valor, puntos)`.
+    /// Las variantes del `contracttype` usan campos posicionales.
+    PuntajeSimple(u32, i64),
+}
+
+/// Resultado devuelto por `lanzar` y publicado como evento.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResultadoTiro {
+    pub dia: u32,
+    pub valor: u32,
+    pub puntaje_dia: i64,
+    pub intentos: u32,
+    pub fin_dia: bool,
+    pub efecto: Efecto,
+}

@@ -1,4 +1,7 @@
 #![no_std]
+mod errores;
+mod tipos;
+
 use soroban_sdk::{contract, contractimpl, vec, Env, String, Vec};
 
 #[contract]
