@@ -25,7 +25,8 @@ impl DadoTicoContract {
 
         let hoy = reglas::dia_de_timestamp(env.ledger().timestamp())?;
         // Cierre perezoso de un día anterior que quedó sin terminar.
-        let stats = reglas::cerrar_pendiente(&almacenamiento::leer_stats(&env, &jugador), hoy)?;
+        let previas = almacenamiento::leer_stats(&env, &jugador);
+        let stats = reglas::cerrar_pendiente(&previas, hoy)?;
         let estado = almacenamiento::leer_estado(&env, &jugador, hoy)
             .unwrap_or_else(|| EstadoDia::nuevo(hoy));
 
@@ -38,6 +39,10 @@ impl DadoTicoContract {
         // Al quinto tiro se cierra el día (racha y mejor); si no, se guarda el parcial.
         let stats = reglas::registrar_progreso(&stats, &nuevo)?;
         almacenamiento::guardar_stats(&env, &jugador, &stats);
+        // El top solo se reescribe cuando el jugador mejora su marca.
+        if stats.mejor > previas.mejor {
+            almacenamiento::registrar_top(&env, &jugador, stats.mejor);
+        }
         Ok(reglas::resultado(&nuevo, valor, efecto))
     }
 }
