@@ -783,3 +783,40 @@ fn tabla_de_secuencias_de_la_fase_3() {
     assert_eq!(efectos[4], Efecto::Uno(40));
     assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::SinIntentos));
 }
+
+#[test]
+fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
+    // Máximo real según las reglas: [1, 6, 5, 6, 6] → 0, 50, 55, 61, 97.
+    // (Se estimaba 86/90, pero el jackpot seguido de 5, 6, 6 da 97.)
+    const MAXIMO_DIA: i64 = 97;
+    let mut maximo = (i64::MIN, [0u32; 5]);
+    for n in 0..6u32.pow(5) {
+        let mut tiros = [0u32; 5];
+        let mut resto = n;
+        for t in tiros.iter_mut() {
+            *t = resto % 6 + 1;
+            resto /= 6;
+        }
+        let mut estado = EstadoDia::nuevo(1);
+        for (i, v) in tiros.iter().enumerate() {
+            match aplicar_tiro(&estado, *v) {
+                Ok((siguiente, _)) => estado = siguiente,
+                // Solo puede fallar porque el día ya terminó por tres 6.
+                Err(e) => {
+                    assert_eq!(e, ErrorDado::DiaTerminado, "{tiros:?}");
+                    assert!(estado.cerrado && i < 5);
+                    break;
+                }
+            }
+            assert!(estado.puntaje_dia >= 0, "{tiros:?}");
+            assert!(estado.puntaje_dia <= MAXIMO_DIA, "{tiros:?}");
+        }
+        assert!(estado.cerrado, "{tiros:?}");
+        if estado.puntaje_dia > maximo.0 {
+            maximo = (estado.puntaje_dia, tiros);
+        }
+    }
+    std::println!("máximo del día: {} con {:?}", maximo.0, maximo.1);
+    assert_eq!(maximo.0, MAXIMO_DIA);
+    assert_eq!(maximo.1, [1, 6, 5, 6, 6]);
+}
