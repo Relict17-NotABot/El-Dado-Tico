@@ -214,6 +214,7 @@ button.chip { cursor: pointer; }
   padding: 0.8rem 1rem; box-shadow: 4px 4px 0 var(--tinta);
 }
 .caja p { margin: 0.2rem 0; }
+.pasos { margin: 0.4rem 0; padding-left: 1.3rem; display: grid; gap: 0.25rem; }
 .aviso { font-weight: 700; }
 .aviso-error { background: #fde3df; border-color: var(--rojo); box-shadow: 4px 4px 0 var(--rojo); }
 .aviso-info { background: #e1ebfb; }

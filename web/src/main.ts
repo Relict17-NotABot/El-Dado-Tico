@@ -149,8 +149,8 @@ function renderPanel(): void {
       texto("Tira el dado, encadena combos y sube al top 10 de hoy.");
       panel.innerHTML = `
         ${introHTML()}
-        <a class="boton boton-grande" href="https://freighter.app" target="_blank" rel="noopener">Instalar Freighter</a>
-        <p class="nota">Necesitas la extensión Freighter. Instálala, recarga esta página y vuelve.</p>`;
+        <a class="boton boton-grande" href="https://freighter.app" target="_blank" rel="noopener">Instalar Varial (Freighter)</a>
+        <p class="nota">Necesitas la extensión Varial, el nuevo nombre de Freighter. Instálala, crea tu cuenta y recarga esta página.</p>`;
       return;
 
     case "sin-wallet":
@@ -167,7 +167,13 @@ function renderPanel(): void {
       panel.innerHTML = `
         <div class="caja">
           <p><b>El Dado Tico vive en Testnet.</b></p>
-          <p>Abre Freighter → ícono de red (arriba) → elige <b>Testnet</b>. Luego toca “Ya cambié”.</p>
+          <ol class="pasos">
+            <li>Abre la extensión <b>Varial</b> (antes Freighter).</li>
+            <li>Toca el nombre de tu cuenta arriba (<b>Account 1 ⌄</b>).</li>
+            <li>Toca el engranaje ⚙️ → <b>Network</b>.</li>
+            <li>En <b>Current Network</b> elige <b>Testnet</b>.</li>
+          </ol>
+          <p>Luego toca “Ya cambié”.</p>
         </div>
         <button id="reintentar" class="boton" type="button">Ya cambié</button>`;
       $("#reintentar").addEventListener("click", () => void arrancar());
