@@ -1035,3 +1035,39 @@ fn escalerita_limpia_cadena_e_historial_pero_no_los_seises() {
     assert_eq!(estado.seises_seguidos, 2);
     assert_eq!((estado.penultimo, estado.ultimo), (None, Some(6)));
 }
+
+#[test]
+fn integracion_ver_estado_muestra_historial_coherente_y_dia_nuevo_vacio() {
+    let (env, client) = preparar();
+    for _ in 0..20 {
+        let jugador = Address::generate(&env);
+        let mut previo = client.ver_estado(&jugador);
+        assert_eq!((previo.penultimo, previo.ultimo), (None, None));
+        loop {
+            let r = client.lanzar(&jugador);
+            let estado = client.ver_estado(&jugador);
+            if matches!(r.efecto, Efecto::Escalerita(_)) {
+                assert_eq!((estado.penultimo, estado.ultimo), (None, None));
+            } else {
+                assert_eq!(estado.penultimo, previo.ultimo);
+                assert_eq!(estado.ultimo, Some(r.valor));
+            }
+            if r.fin_dia {
+                break;
+            }
+            previo = estado;
+        }
+    }
+
+    // Un día nuevo empieza sin historial: no se hereda del día anterior.
+    let jugador = Address::generate(&env);
+    client.lanzar(&jugador);
+    client.lanzar(&jugador);
+    assert!(client.ver_estado(&jugador).penultimo.is_some());
+    avanzar_dias(&env, 1);
+    let nuevo = client.ver_estado(&jugador);
+    assert_eq!((nuevo.penultimo, nuevo.ultimo), (None, None));
+    let r = client.lanzar(&jugador);
+    let estado = client.ver_estado(&jugador);
+    assert_eq!((estado.penultimo, estado.ultimo), (None, Some(r.valor)));
+}
