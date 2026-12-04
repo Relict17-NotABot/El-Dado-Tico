@@ -7,3 +7,19 @@
 
 # Snapshots generados por soroban testutils
 **/test_snapshots/
+
+# Claves y entorno: nunca se versionan
+.env
+.env.*
+!.env.example
+*.secret
+*.secret.*
+.stellar/
+**/.stellar/
+.soroban/
+**/.soroban/
+keys/
+secrets/
+*.pem
+*.key
+identity*.toml
