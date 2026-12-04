@@ -26,4 +26,7 @@ pub enum ErrorDado {
     /// La elección de bloqueo no corresponde a las ofertas (combina ofertas,
     /// números no ofrecidos, duplicados, más de 2 o fuera de 1..=6).
     BloqueoInvalido = 8,
+    /// El nombre no es válido: vacío, de más de 24 bytes, con caracteres de
+    /// control, con espacios al inicio o al final, o que no es UTF-8.
+    NombreInvalido = 9,
 }

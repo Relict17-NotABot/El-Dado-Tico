@@ -2,6 +2,7 @@
 pub mod almacenamiento;
 pub mod bloqueos;
 mod errores;
+pub mod nombres;
 pub mod reglas;
 mod tipos;
 
@@ -12,7 +13,7 @@ pub use tipos::{
 };
 
 use bloqueos::Bloqueo;
-use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
+use soroban_sdk::{contract, contractimpl, Address, Env, String, Vec};
 
 #[contract]
 pub struct DadoTicoContract;
@@ -57,6 +58,7 @@ impl DadoTicoContract {
         // Con tres 6 el día se cierra aquí mismo con la racha en 0.
         let (stats, efecto) = reglas::registrar_progreso(&stats, &nuevo, efecto)?;
         almacenamiento::guardar_stats(&env, &jugador, &stats);
+        almacenamiento::extender_nombre(&env, &jugador);
         // El top se reescribe cuando el jugador mejora su marca, o cuando cierra
         // un día y todavía no está en el top (así entra también con 0).
         let cerro_dia = stats.ultimo_dia != previas.ultimo_dia;
@@ -102,6 +104,34 @@ impl DadoTicoContract {
     /// Top 10 ordenado de mayor a menor `mejor`.
     pub fn ver_top(env: Env) -> Vec<EntradaTop> {
         almacenamiento::leer_top(&env)
+    }
+
+    /// Pone (o cambia) el nombre visible del jugador. Requiere su firma.
+    /// 1 a 24 bytes UTF-8, sin caracteres de control ni espacios en los bordes.
+    pub fn poner_nombre(env: Env, jugador: Address, nombre: String) -> Result<(), ErrorDado> {
+        jugador.require_auth();
+        let largo = usize::try_from(nombre.len()).map_err(|_| ErrorDado::NombreInvalido)?;
+        if largo > nombres::MAX_NOMBRE {
+            return Err(ErrorDado::NombreInvalido);
+        }
+        let mut buffer = [0u8; nombres::MAX_NOMBRE];
+        let bytes = buffer.get_mut(..largo).ok_or(ErrorDado::NombreInvalido)?;
+        nombre.copy_into_slice(bytes);
+        nombres::validar_nombre(bytes)?;
+        almacenamiento::guardar_nombre(&env, &jugador, &nombre);
+        Ok(())
+    }
+
+    /// Nombres de hasta 10 jugadores, en el mismo orden (texto vacío si no
+    /// eligió nombre). Pensado para mostrar el top con nombres.
+    pub fn ver_nombres(env: Env, jugadores: Vec<Address>) -> Vec<String> {
+        let mut salida = Vec::new(&env);
+        for jugador in jugadores.iter().take(almacenamiento::MAX_TOP as usize) {
+            let nombre = almacenamiento::leer_nombre(&env, &jugador)
+                .unwrap_or_else(|| String::from_str(&env, ""));
+            salida.push_back(nombre);
+        }
+        salida
     }
 }
 

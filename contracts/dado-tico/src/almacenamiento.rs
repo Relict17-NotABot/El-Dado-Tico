@@ -5,7 +5,7 @@
 //! - `persistent`: estadísticas del jugador y el top 10 (máximo 10 entradas).
 //! - `instance`: versión del contrato y constantes pequeñas.
 
-use soroban_sdk::{Address, Env, Vec};
+use soroban_sdk::{Address, Env, String, Vec};
 
 use crate::tipos::{DataKey, EntradaTop, EstadoDia, Stats};
 
@@ -129,4 +129,29 @@ pub fn registrar_top(env: &Env, jugador: &Address, mejor: i64) {
         resultado.pop_back();
     }
     guardar_top(env, &resultado);
+}
+
+/// Nombre visible del jugador, si eligió uno.
+pub fn leer_nombre(env: &Env, jugador: &Address) -> Option<String> {
+    env.storage()
+        .persistent()
+        .get(&DataKey::Nombre(jugador.clone()))
+}
+
+/// Guarda el nombre (ya validado) y renueva su TTL.
+pub fn guardar_nombre(env: &Env, jugador: &Address, nombre: &String) {
+    let clave = DataKey::Nombre(jugador.clone());
+    env.storage().persistent().set(&clave, nombre);
+    let ttl = tope(env, TTL_PERSISTENTE);
+    env.storage().persistent().extend_ttl(&clave, ttl / 2, ttl);
+    extender_instancia(env);
+}
+
+/// Renueva el TTL del nombre si existe (se llama en cada tiro).
+pub fn extender_nombre(env: &Env, jugador: &Address) {
+    let clave = DataKey::Nombre(jugador.clone());
+    if env.storage().persistent().has(&clave) {
+        let ttl = tope(env, TTL_PERSISTENTE);
+        env.storage().persistent().extend_ttl(&clave, ttl / 2, ttl);
+    }
 }

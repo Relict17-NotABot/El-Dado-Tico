@@ -166,6 +166,8 @@ pub enum DataKey {
     Top,
     /// Versión del contrato, en almacenamiento de instancia.
     Version,
+    /// Nombre visible del jugador (persistente).
+    Nombre(Address),
 }
 
 /// Efecto aplicado por un tiro. `puntos` es el cambio pedido al puntaje
