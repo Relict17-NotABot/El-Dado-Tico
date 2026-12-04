@@ -5,7 +5,7 @@ aplican como modificaciones.
 
 | # | Recomendación | Estado |
 |---|---|---|
-| 1 | Dar visibilidad en el top a los días sin terminar | Pendiente |
+| 1 | Dar visibilidad en el top a los días sin terminar | Aplicada en la Fase 7 (opción A) |
 | 2 | Decidir qué hacer con `ErrorDado::EstadoInvalido` | Pendiente |
 | 3 | Que el efecto del 1 (Fase 3) informe los puntos perdidos | Aplicada en la Fase 3 |
 | 4 | Documentar el desempate del top | Pendiente |
@@ -21,6 +21,10 @@ ni el top 10. `ver_jugador` sí lo muestra cerrado, pero solo como lectura.
   que un día incompleto cuenta cuando se vuelve a jugar.
 - **Opción B (contrato):** una función `cerrar_dia(jugador)` con `require_auth` que aplique el
   cierre perezoso sin tirar el dado.
+
+**Aplicada en la Fase 7 con la opción A:** el marcador avisa cuántos tiros quedan y que un día a
+medias solo suma a la racha y al top cuando se vuelve a jugar otro día; las reglas de la página lo
+explican. El contrato no cambió.
 
 ## 2. `ErrorDado::EstadoInvalido` no se usa
 
