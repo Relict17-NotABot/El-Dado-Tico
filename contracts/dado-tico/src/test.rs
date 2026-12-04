@@ -966,3 +966,64 @@ fn regla_escalerita_solo_detecta_ascendentes_consecutivas() {
     assert_eq!(regla_escalerita(None, Some(3), 4), Ok(None));
     assert_eq!(regla_escalerita(None, None, 4), Ok(None));
 }
+
+/// Como `forzar`, pero ignora el límite de 5 intentos (reinicia el contador
+/// en cada paso) para probar la regla pura con secuencias más largas.
+fn forzar_sin_limite(valores: &[u32]) -> (EstadoDia, std::vec::Vec<Efecto>) {
+    let mut estado = EstadoDia::nuevo(1);
+    let mut efectos = std::vec::Vec::new();
+    for v in valores {
+        estado.intentos = 0;
+        let (siguiente, efecto) = aplicar_tiro(&estado, *v).unwrap();
+        estado = siguiente;
+        efectos.push(efecto);
+    }
+    (estado, efectos)
+}
+
+#[test]
+fn tabla_de_secuencias_de_la_fase_4() {
+    let casos: [(&[u32], i64); 12] = [
+        (&[2, 3, 4], 29),          // 2 + 3 + 24
+        (&[3, 4, 5], 67),          // 3 + 4 + 60
+        (&[4, 5, 6], 129),         // 4 + 5 + 120
+        (&[1, 2, 3], 8),           // el 1 pone 0, luego 2 + 6
+        (&[4, 5, 1, 2, 3], 8),     // el 1 entra al historial
+        (&[3, 4, 5, 6], 73),       // una sola escalerita; el 6 empieza cadena
+        (&[4, 5, 6, 6], 135),      // 129 + 6
+        (&[2, 3, 4, 3, 4, 5], 96), // se rearma con tres tiros nuevos
+        (&[6, 5, 4], 15),          // descendente: sin escalerita
+        (&[2, 4, 6], 16),          // con saltos: sin escalerita
+        (&[6, 6, 4, 5, 6], 171),   // 42 + 4 + 5 + 120
+        (&[1, 6, 4, 5, 6], 179),   // jackpot y luego escalerita
+    ];
+    for (tiros, esperado) in casos {
+        let (estado, efectos) = forzar_sin_limite(tiros);
+        assert_eq!(estado.puntaje_dia, esperado, "{tiros:?}");
+        let escaleras = efectos
+            .iter()
+            .filter(|e| matches!(e, Efecto::Escalerita(_)))
+            .count();
+        let esperadas = match tiros {
+            [2, 3, 4, 3, 4, 5] => 2,
+            [6, 5, 4] | [2, 4, 6] => 0,
+            _ => 1,
+        };
+        assert_eq!(escaleras, esperadas, "{tiros:?}");
+    }
+}
+
+#[test]
+fn escalerita_limpia_cadena_e_historial_pero_no_los_seises() {
+    let (estado, efectos) = forzar(&[4, 5, 6]);
+    assert_eq!(efectos[2], Efecto::Escalerita(120));
+    assert_eq!(estado.cadena, Cadena::Vacia);
+    assert_eq!((estado.penultimo, estado.ultimo), (None, None));
+    assert_eq!(estado.seises_seguidos, 1);
+
+    // El 6 siguiente sigue contando seises y empieza cadena (no hay pendiente).
+    let (estado, efectos) = forzar(&[4, 5, 6, 6]);
+    assert_eq!(efectos[3], Efecto::InicioCadena(6, 6));
+    assert_eq!(estado.seises_seguidos, 2);
+    assert_eq!((estado.penultimo, estado.ultimo), (None, Some(6)));
+}
