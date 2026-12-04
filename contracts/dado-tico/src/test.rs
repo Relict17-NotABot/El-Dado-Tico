@@ -820,3 +820,103 @@ fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
     assert_eq!(maximo.0, MAXIMO_DIA);
     assert_eq!(maximo.1, [1, 6, 5, 6, 6]);
 }
+
+/// Deja al jugador con dos 6 seguidos (42 puntos) y `stats` previas, y repite
+/// `lanzar` hasta que sale el tercer 6. Solo se fuerza el estado previo: el
+/// tiro y el cierre los hace el contrato.
+fn provocar_tres_seises(
+    env: &Env,
+    client: &DadoTicoContractClient,
+    jugador: &Address,
+    stats: &Stats,
+) -> ResultadoTiro {
+    let hoy = dia_de_timestamp(env.ledger().timestamp()).unwrap();
+    let previo = EstadoDia {
+        intentos: 2,
+        puntaje_dia: 42,
+        seises_seguidos: 2,
+        ..EstadoDia::nuevo(hoy)
+    };
+    for _ in 0..200 {
+        env.as_contract(&client.address, || {
+            crate::almacenamiento::guardar_estado(env, jugador, &previo);
+            crate::almacenamiento::guardar_stats(env, jugador, stats);
+        });
+        let r = client.lanzar(jugador);
+        if r.valor == 6 {
+            return r;
+        }
+    }
+    unreachable!("no salió un 6 en 200 intentos");
+}
+
+#[test]
+fn integracion_tres_seises_cierran_el_dia_sin_tocar_el_mejor() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+    let previas = Stats {
+        acumulado: 30,
+        mejor: 100,
+        ultimo_dia: hoy - 1,
+        dia_activo: 0,
+        puntaje_activo: 0,
+    };
+
+    let r = provocar_tres_seises(&env, &client, &jugador, &previas);
+    assert_eq!(r.efecto, Efecto::TresSeises(42, 30));
+    assert_eq!(r.puntaje_dia, 0);
+    assert!(r.fin_dia);
+    assert_eq!(r.intentos, 3);
+
+    // El resto del día responde `DiaTerminado`.
+    assert_eq!(
+        client.try_lanzar(&jugador),
+        Err(Ok(ErrorDado::DiaTerminado))
+    );
+    let estado = client.ver_estado(&jugador);
+    assert!(estado.cerrado);
+    assert_eq!(estado.seises_seguidos, 3);
+
+    // Racha en 0, mejor intacto, día cerrado.
+    let s = client.ver_jugador(&jugador);
+    assert_eq!((s.acumulado, s.mejor), (0, 100));
+    assert_eq!((s.ultimo_dia, s.dia_activo), (hoy, 0));
+}
+
+#[test]
+fn integracion_tres_seises_no_se_cuentan_dos_veces_al_dia_siguiente() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
+    let previas = Stats {
+        acumulado: 30,
+        mejor: 100,
+        ultimo_dia: hoy - 1,
+        dia_activo: 0,
+        puntaje_activo: 0,
+    };
+    provocar_tres_seises(&env, &client, &jugador, &previas);
+
+    // Día siguiente: no hay cierre perezoso pendiente que repetir.
+    avanzar_dias(&env, 1);
+    assert_eq!(client.ver_jugador(&jugador).ultimo_dia, hoy);
+    let primero = client.lanzar(&jugador);
+    let s = client.ver_jugador(&jugador);
+    assert_eq!((s.ultimo_dia, s.acumulado, s.mejor), (hoy, 0, 100));
+    if !primero.fin_dia {
+        assert_eq!(s.dia_activo, hoy + 1);
+    }
+
+    // Al cerrar ese día, es consecutivo con el de los tres 6: racha = su puntaje.
+    let mut ultimo = primero;
+    while !ultimo.fin_dia {
+        ultimo = client.lanzar(&jugador);
+    }
+    let s = client.ver_jugador(&jugador);
+    assert_eq!(s.ultimo_dia, hoy + 1);
+    if !matches!(ultimo.efecto, Efecto::TresSeises(_, _)) {
+        assert_eq!(s.acumulado, ultimo.puntaje_dia);
+    }
+    assert_eq!(s.mejor, 100.max(s.acumulado));
+}
