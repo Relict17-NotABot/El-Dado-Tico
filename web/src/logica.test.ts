@@ -11,6 +11,7 @@ import {
   ofertasDe,
   proximaMedianoche,
   selloDe,
+  selloTrasRiesgo,
 } from "./logica";
 
 // Mismo instante que las pruebas del contrato: MEDIODIA_CR = 1_796_320_800 s.
@@ -132,5 +133,24 @@ describe("sellos", () => {
     expect(impar).toMatch(/resta/);
     expect(impar).not.toMatch(/busca/);
     expect(selloDe({ tag: "InicioCadena", values: [4, 4n] }).detalle).toMatch(/suma/);
+  });
+});
+
+describe("puntos en riesgo tras un 1", () => {
+  it("el 1 avisa que los puntos están en riesgo, no perdidos", () => {
+    const d = selloDe({ tag: "Uno", values: [20n] }).detalle;
+    expect(d).toMatch(/en riesgo/);
+    expect(d).toMatch(/6/);
+  });
+
+  it("el 1 en el último tiro sí los pierde", () => {
+    expect(selloDe({ tag: "Uno", values: [20n] }, true).detalle).toMatch(/se fueron 20/);
+  });
+
+  it("si no salió 6 después del 1, el sello dice cuánto se perdió", () => {
+    const s = selloTrasRiesgo(selloDe({ tag: "InicioCadena", values: [3, 3n] }), 20);
+    expect(s.detalle).toMatch(/se fueron 20/);
+    expect(s.tono).toBe("mal");
+    expect(selloTrasRiesgo(selloDe({ tag: "InicioCadena", values: [3, 3n] }), 0).detalle).not.toMatch(/se fueron/);
   });
 });
