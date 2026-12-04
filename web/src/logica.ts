@@ -108,6 +108,11 @@ export function faseDe(estado: EstadoDia | null): Fase {
  * Recomendación 1 (opción A): un día a medias solo se cierra (racha, mejor y
  * top) cuando el jugador vuelve a tirar otro día. Se anima a usar los 5 tiros.
  */
+/** `true` mientras hay un 1 pendiente de resolver (la página entra en modo peligro). */
+export function enPeligro(estado: EstadoDia | null): boolean {
+  return !!estado && estado.zona_peligro && !estado.cerrado;
+}
+
 export function avisoDiaIncompleto(estado: EstadoDia | null): string | null {
   if (!estado || estado.cerrado || estado.intentos === 0 || estado.intentos >= INTENTOS_POR_DIA) return null;
   const quedan = INTENTOS_POR_DIA - estado.intentos;
@@ -119,8 +124,8 @@ export function avisoDiaIncompleto(estado: EstadoDia | null): string | null {
 export type Sello = {
   titulo: string;
   detalle: string;
-  /** "combo" = bueno, "mal" = pierde, "neutro" = sin combo. */
-  tono: "combo" | "mega" | "mal" | "neutro";
+  /** "combo" = bueno, "mal" = pierde, "peligro" = puntos en riesgo, "neutro" = sin combo. */
+  tono: "combo" | "mega" | "mal" | "peligro" | "neutro";
 };
 
 const n = (x: bigint | number) => Number(x);
@@ -153,7 +158,7 @@ export function selloDe(efecto: Efecto, finDia = false): Sello {
       return {
         titulo: "¡Uy, un 1!",
         detalle: n(puntos) > 0 ? `${n(puntos)} puntos en riesgo: un 6 los salva y suma +50` : "Si el próximo es 6: jackpot de +50",
-        tono: "mal",
+        tono: "peligro",
       };
     }
     case "Jackpot": {

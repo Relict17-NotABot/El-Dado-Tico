@@ -310,6 +310,44 @@ button.oferta:hover:not(:disabled), .mini:hover:not(:disabled) { transform: tran
 
 .pie { text-align: center; padding: 0 1rem 2rem; font-size: 0.85rem; }
 
+/* ---------- Modo peligro (tras un 1, hasta el siguiente tiro) ---------- */
+
+.sello-peligro { color: var(--hueso); background: var(--rojo); border-color: var(--tinta); }
+.sello-peligro span { color: var(--hueso); }
+.sello-peligro.estampa { animation: estampa 0.45s cubic-bezier(.2,1.6,.4,1) both, temblor 0.12s 0.5s linear 12; }
+@keyframes temblor { 25% { translate: -3px 1px; } 75% { translate: 3px -1px; } }
+
+body.peligro {
+  background:
+    repeating-conic-gradient(from 0deg at 50% 38%, rgba(255, 255, 255, 0.08) 0 6deg, transparent 6deg 18deg),
+    radial-gradient(circle at 50% 38%, #ff7a5c 0, #e0442f 55%, #a5221a 100%);
+  background-attachment: fixed;
+  transition: background 0.4s;
+}
+body.peligro::before {
+  /* Viñeta roja que late como una alarma. */
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 40;
+  box-shadow: inset 0 0 120px 40px rgba(120, 0, 0, 0.75);
+  animation: alarma 0.9s ease-in-out infinite;
+}
+@keyframes alarma { 50% { box-shadow: inset 0 0 60px 10px rgba(120, 0, 0, 0.35); } }
+body.peligro .marca h1, body.peligro .marca .sub, body.peligro .estado-texto, body.peligro .pueden-salir, body.peligro .pie { color: var(--hueso); }
+body.peligro .pie a { color: var(--hueso); }
+body.peligro .rueda {
+  background:
+    radial-gradient(circle, transparent 0 62%, var(--tinta) 62.5% 64%, transparent 64.5%),
+    repeating-conic-gradient(var(--rojo) 0 12deg, #7a1410 12deg 24deg),
+    var(--rojo);
+  box-shadow: 8px 8px 0 var(--tinta), inset 0 0 0 10px #ffb4a8, 0 0 60px 10px rgba(255, 60, 40, 0.7);
+  animation-duration: 6s;
+}
+body.peligro .cara { border-color: #7a1410; }
+body.peligro .cara-frente .pip { background: #7a1410; }
+body.peligro .marcador { box-shadow: 5px 5px 0 var(--sol), 0 0 0 4px var(--rojo); }
+body.peligro .pista { background: var(--rojo); color: var(--hueso); animation: latido 0.9s ease-in-out infinite; }
+@keyframes latido { 50% { transform: scale(1.04); } }
+body.peligro .boton-lanzar:not(:disabled) { background: var(--tinta); box-shadow: 5px 5px 0 var(--sol); animation: latido 0.9s ease-in-out infinite; }
+
 /* ---------- Confeti y sacudida ---------- */
 
 .confeti { position: fixed; left: 50%; top: 38%; width: 0; height: 0; pointer-events: none; z-index: 50; }

@@ -8,6 +8,7 @@ import { cuentaExiste, lanzar, pedirFondos, verEstado, verJugador, verTop, type 
 import { CONFIG } from "./config";
 import {
   CARAS,
+  enPeligro,
   avisoDiaIncompleto,
   INTENTOS_POR_DIA,
   carasPermitidas,
@@ -117,6 +118,7 @@ $("#sonido").addEventListener("click", (e) => {
 // ---------- Render ----------
 
 function render(): void {
+  document.body.classList.toggle("peligro", app.pantalla === "juego" && enPeligro(app.estado));
   renderCuenta();
   renderPanel();
   renderMarcador();
@@ -474,7 +476,14 @@ async function alLanzar(): Promise<void> {
     const antes = app.puntajeVisible;
     // Estado provisional con el resultado confirmado, mientras llega el refresco.
     if (app.estado) {
-      app.estado = { ...app.estado, intentos: r.intentos, puntaje_dia: r.puntaje_dia, cerrado: r.fin_dia, ofertas: r.ofertas };
+      app.estado = {
+        ...app.estado,
+        intentos: r.intentos,
+        puntaje_dia: r.puntaje_dia,
+        cerrado: r.fin_dia,
+        ofertas: r.ofertas,
+        zona_peligro: r.efecto.tag === "Uno" && !r.fin_dia,
+      };
     }
     app.tirando = false;
     render();

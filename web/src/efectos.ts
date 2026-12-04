@@ -157,7 +157,7 @@ function ruido(inicio: number, dur: number, vol = 0.12): void {
 const DO = 523.25;
 const st = (n: number) => DO * Math.pow(2, n / 12);
 
-export type Sonido = "tic" | "golpe" | "clic" | "moneda" | "combo" | "mega" | "mal" | "neutro" | "error" | "fin";
+export type Sonido = "tic" | "golpe" | "clic" | "moneda" | "combo" | "mega" | "mal" | "peligro" | "neutro" | "error" | "fin";
 
 function sonar(s: Sonido): void {
   if (!sonidoActivo || !ctx) return;
@@ -195,6 +195,14 @@ function sonar(s: Sonido): void {
       nota(st(-5), 0, 0.28, "sawtooth", 0.12, st(-7));
       nota(st(-7), 0.28, 0.28, "sawtooth", 0.12, st(-9));
       nota(st(-9), 0.56, 0.6, "sawtooth", 0.12, st(-17));
+      break;
+    case "peligro":
+      // Sirena: dos tonos que se alternan y un golpe grave.
+      nota(90, 0, 0.5, "sine", 0.35, 45);
+      for (let i = 0; i < 4; i++) {
+        nota(880, i * 0.3, 0.15, "sawtooth", 0.07, 660);
+        nota(660, i * 0.3 + 0.15, 0.15, "sawtooth", 0.07, 880);
+      }
       break;
     case "error":
       nota(140, 0, 0.12, "square", 0.08);
@@ -278,6 +286,8 @@ function celebrar(sello: Sello, selloEl: HTMLElement, antes: number, despues: nu
     sacudir(true);
   } else if (sello.tono === "combo") {
     confeti(60);
+  } else if (sello.tono === "peligro") {
+    sacudir(true);
   } else if (sello.tono === "mal") {
     sacudir(false);
   }
