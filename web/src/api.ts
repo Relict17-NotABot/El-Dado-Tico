@@ -1,5 +1,5 @@
 // Conversación con el contrato usando los bindings generados (src/contrato).
-import { Client, ErrorDado, rpc, type EntradaTop, type EstadoDia, type ResultadoTiro, type Stats } from "./contrato";
+import { Address, Client, ErrorDado, SorobanDataBuilder, Transaction, TransactionBuilder, rpc, xdr, type EntradaTop, type EstadoDia, type ResultadoTiro, type Stats } from "./contrato";
 import { CONFIG } from "./config";
 import { firmar } from "./wallet";
 
@@ -89,20 +89,71 @@ export async function lanzar(
   }
   desenvolver(simulado);
 
-  return desenvolver(await firmarEnviarYEsperar(c, tx, "lanzar", alPaso));
+  return desenvolver(await firmarEnviarYEsperar(c, tx, jugador, "lanzar", alPaso));
 }
 
-/** Firma con la wallet, envía y espera la confirmación por hash. */
+/**
+ * El dado sale de `env.prng()`: en la ejecución real sale otro número que en
+ * la simulación, y el camino puede escribir más bytes o tocar el top (tres 6
+ * antes del quinto tiro cierran el día). Con los recursos justos de la
+ * simulación la red rechazaba el tiro con `resource_limit_exceeded`, y el SDK
+ * terminaba en "Cannot read properties of undefined (reading 'switch')".
+ * Aquí se reserva margen y se incluye siempre la clave `Top` en el footprint.
+ */
+function conMargenDeRecursos(built: Transaction): Transaction {
+  const ext = built.toEnvelope().v1().tx().ext();
+  if (ext.switch() !== 1) return built;
+  const datos = ext.sorobanData();
+  const recursos = datos.resources();
+
+  const claveTop = xdr.LedgerKey.contractData(
+    new xdr.LedgerKeyContractData({
+      contract: new Address(CONFIG.contractId).toScAddress(),
+      key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol("Top")]),
+      durability: xdr.ContractDataDurability.persistent(),
+    }),
+  );
+  const igual = (k: xdr.LedgerKey) => k.toXDR("base64") === claveTop.toXDR("base64");
+  const soloLectura = recursos.footprint().readOnly().filter((k) => !igual(k));
+  const lecturaEscritura = recursos.footprint().readWrite().filter((k) => !igual(k));
+  lecturaEscritura.push(claveTop);
+
+  const nuevos = new SorobanDataBuilder(datos)
+    .setFootprint(soloLectura, lecturaEscritura)
+    .setResources(
+      Math.ceil(recursos.instructions() * 1.5),
+      recursos.diskReadBytes(),
+      recursos.writeBytes() + 3_000,
+    )
+    .setResourceFee(datos.resourceFee().toBigInt() * 2n + 100_000n)
+    .build();
+  return TransactionBuilder.cloneFrom(built, { sorobanData: nuevos, timebounds: undefined })
+    .setTimeout(300)
+    .build();
+}
+
+/**
+ * Firma con la wallet, envía y espera la confirmación por hash. No se usa
+ * `tx.sign()` del SDK porque vuelve a poner los recursos justos de la
+ * simulación y borra el margen.
+ */
 async function firmarEnviarYEsperar(
   c: Client,
-  tx: { sign: (o: { signTransaction: typeof firmar }) => Promise<void>; signed?: Parameters<typeof servidor.sendTransaction>[0] },
+  tx: { built?: Transaction },
+  jugador: string,
   metodo: string,
   alPaso: (paso: PasoEnvio) => void,
 ) {
+  if (!tx.built) throw new Error("La transacción no se pudo preparar.");
+  const preparada = conMargenDeRecursos(tx.built);
+
   alPaso("firma");
-  await tx.sign({ signTransaction: firmar });
-  const firmada = tx.signed;
-  if (!firmada) throw new Error("La wallet no devolvió la transacción firmada.");
+  const { signedTxXdr } = await firmar(preparada.toXDR(), {
+    networkPassphrase: CONFIG.networkPassphrase,
+    address: jugador,
+  });
+  if (!signedTxXdr) throw new Error("La wallet no devolvió la transacción firmada.");
+  const firmada = TransactionBuilder.fromXDR(signedTxXdr, CONFIG.networkPassphrase);
 
   alPaso("enviando");
   const envio = await servidor.sendTransaction(firmada);
@@ -127,7 +178,7 @@ export async function ponerNombre(jugador: string, nombre: string, alPaso: (paso
     throw e;
   }
   desenvolver(simulado);
-  desenvolver(await firmarEnviarYEsperar(c, tx, "poner_nombre", alPaso));
+  desenvolver(await firmarEnviarYEsperar(c, tx, jugador, "poner_nombre", alPaso));
 }
 
 /** Nombres de hasta 10 jugadores (texto vacío si no eligieron). */
