@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EstadoDia } from "./contrato";
 import {
+  avisoDiaIncompleto,
   carasPermitidas,
   codigoError,
   cuentaRegresiva,
@@ -152,5 +153,21 @@ describe("puntos en riesgo tras un 1", () => {
     expect(s.detalle).toMatch(/se fueron 20/);
     expect(s.tono).toBe("mal");
     expect(selloTrasRiesgo(selloDe({ tag: "InicioCadena", values: [3, 3n] }), 0).detalle).not.toMatch(/se fueron/);
+  });
+});
+
+describe("día incompleto (recomendación 1, opción A)", () => {
+  it("solo avisa con el día empezado y sin cerrar", () => {
+    expect(avisoDiaIncompleto(null)).toBeNull();
+    expect(avisoDiaIncompleto(estado())).toBeNull();
+    expect(avisoDiaIncompleto(estado({ intentos: 5, cerrado: true }))).toBeNull();
+    expect(avisoDiaIncompleto(estado({ intentos: 3, cerrado: true }))).toBeNull();
+  });
+
+  it("dice cuántos tiros quedan y que un día a medias cuenta al volver", () => {
+    expect(avisoDiaIncompleto(estado({ intentos: 2 }))).toMatch(/quedan 3 tiros/);
+    const ultimo = avisoDiaIncompleto(estado({ intentos: 4 }));
+    expect(ultimo).toMatch(/queda 1 tiro/);
+    expect(ultimo).toMatch(/vuelvas a jugar/);
   });
 });
