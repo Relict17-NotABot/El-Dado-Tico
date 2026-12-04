@@ -234,6 +234,8 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
         cadena: Cadena::Vacia,
         seises_seguidos: 0,
         zona_peligro: false,
+        ultimo: None,
+        penultimo: None,
     };
     let (s1, _) = registrar_progreso(&stats, &parcial, Efecto::InicioCadena(1, 1)).unwrap();
     assert_eq!((s1.dia_activo, s1.puntaje_activo), (8, 7));
@@ -656,6 +658,15 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
                     assert_eq!(ganados, crate::reglas::JACKPOT);
                     assert_eq!(r.puntaje_dia, previo.puntaje_dia + ganados);
                     assert_eq!(estado.cadena, Cadena::Vacia);
+                }
+                Efecto::Escalerita(puntos) => {
+                    let n = previo.penultimo.unwrap();
+                    assert_eq!(previo.ultimo, Some(n + 1));
+                    assert_eq!(r.valor, n + 2);
+                    assert_eq!(puntos, i64::from(n * (n + 1) * (n + 2)));
+                    assert_eq!(r.puntaje_dia, previo.puntaje_dia + puntos);
+                    assert_eq!(estado.cadena, Cadena::Vacia);
+                    assert_eq!((estado.penultimo, estado.ultimo), (None, None));
                 }
                 Efecto::TresSeises(perdidos, _) => {
                     assert_eq!(r.valor, 6);

@@ -29,6 +29,10 @@ pub struct EstadoDia {
     pub seises_seguidos: u32,
     /// `true` si el tiro anterior fue un 1. Dura solo un tiro.
     pub zona_peligro: bool,
+    /// Último tiro real desde la última escalerita (historial de escaleras).
+    pub ultimo: Option<u32>,
+    /// Penúltimo tiro real desde la última escalerita.
+    pub penultimo: Option<u32>,
 }
 
 /// Equivalente a `Option<TiroPendiente>`.
@@ -83,6 +87,8 @@ impl EstadoDia {
             cadena: Cadena::Vacia,
             seises_seguidos: 0,
             zona_peligro: false,
+            ultimo: None,
+            penultimo: None,
         }
     }
 }
@@ -145,6 +151,9 @@ pub enum Efecto {
     /// Tres 6 seguidos: se pierde el día y la racha.
     /// `(puntaje_dia_perdido, racha_perdida)`. `mejor` no se toca.
     TresSeises(i64, i64),
+    /// Escalerita ascendente `n, n+1, n+2`: suma `n·(n+1)·(n+2)` en lugar del
+    /// valor del tiro. `(puntos)`.
+    Escalerita(i64),
 }
 
 /// Resultado devuelto por `lanzar` y publicado como evento.
