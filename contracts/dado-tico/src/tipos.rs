@@ -3,7 +3,7 @@
 //! Todas las estructuras son `contracttype` para poder guardarlas en el
 //! almacenamiento de Soroban y devolverlas desde las funciones públicas.
 
-use soroban_sdk::{contractevent, contracttype, Address};
+use soroban_sdk::{contractevent, contracttype, Address, Vec};
 
 /// Estado de un jugador en un día concreto.
 ///
@@ -202,6 +202,10 @@ pub struct ResultadoTiro {
     pub intentos: u32,
     pub fin_dia: bool,
     pub efecto: Efecto,
+    /// Caras bloqueadas en este tiro (vacío si no se bloqueó nada).
+    pub bloqueados: Vec<u32>,
+    /// Ofertas de bloqueo para el siguiente tiro (`Ninguna` si el día terminó).
+    pub ofertas: OfertasDia,
 }
 
 /// Evento publicado en cada tiro. Tópicos: `("dado_tico", "tiro", jugador)`.
@@ -216,4 +220,6 @@ pub struct TiroEvento {
     pub intentos: u32,
     pub fin_dia: bool,
     pub efecto: Efecto,
+    pub bloqueados: Vec<u32>,
+    pub ofertas: OfertasDia,
 }

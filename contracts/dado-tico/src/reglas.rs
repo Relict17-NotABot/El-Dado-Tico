@@ -6,6 +6,7 @@
 
 use crate::errores::ErrorDado;
 use crate::tipos::{Cadena, Efecto, EstadoDia, OfertasDia, ResultadoTiro, Stats, TiroPendiente};
+use soroban_sdk::Vec;
 
 /// Intentos por jugador y día.
 pub const INTENTOS_POR_DIA: u32 = 5;
@@ -271,7 +272,13 @@ pub fn efecto_cadena(cadena: &Cadena, valor: u32) -> Result<(Efecto, i64, Cadena
 }
 
 /// Resultado público (y cuerpo del evento) de un tiro ya aplicado.
-pub fn resultado(estado: &EstadoDia, valor: u32, efecto: Efecto) -> ResultadoTiro {
+/// `bloqueados` llega construido desde `lib.rs` (un `Vec` necesita `Env`).
+pub fn resultado(
+    estado: &EstadoDia,
+    valor: u32,
+    efecto: Efecto,
+    bloqueados: Vec<u32>,
+) -> ResultadoTiro {
     ResultadoTiro {
         dia: estado.dia,
         valor,
@@ -279,6 +286,8 @@ pub fn resultado(estado: &EstadoDia, valor: u32, efecto: Efecto) -> ResultadoTir
         intentos: estado.intentos,
         fin_dia: estado.cerrado,
         efecto,
+        bloqueados,
+        ofertas: estado.ofertas.clone(),
     }
 }
 

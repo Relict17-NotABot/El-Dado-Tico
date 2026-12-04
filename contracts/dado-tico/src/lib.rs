@@ -61,7 +61,11 @@ impl DadoTicoContract {
         if stats.mejor > previas.mejor {
             almacenamiento::registrar_top(&env, &jugador, stats.mejor);
         }
-        let salida = reglas::resultado(&nuevo, valor, efecto);
+        let mut bloqueados = Vec::new(&env);
+        for cara in bloqueo.caras() {
+            bloqueados.push_back(*cara);
+        }
+        let salida = reglas::resultado(&nuevo, valor, efecto, bloqueados);
         TiroEvento {
             jugador,
             dia: salida.dia,
@@ -70,6 +74,8 @@ impl DadoTicoContract {
             intentos: salida.intentos,
             fin_dia: salida.fin_dia,
             efecto: salida.efecto.clone(),
+            bloqueados: salida.bloqueados.clone(),
+            ofertas: salida.ofertas.clone(),
         }
         .publish(&env);
         Ok(salida)

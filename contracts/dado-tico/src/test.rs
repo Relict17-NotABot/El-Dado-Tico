@@ -95,13 +95,15 @@ fn reglas_cierran_en_el_quinto_tiro_y_rechazan_el_sexto() {
 fn resultado_publica_valor_efecto_y_fin_de_dia() {
     let inicial = EstadoDia::nuevo(9);
     let (actualizado, efecto) = aplicar_tiro(&inicial, 6).unwrap();
-    let salida = resultado(&actualizado, 6, efecto);
+    let env = Env::default();
+    let salida = resultado(&actualizado, 6, efecto, sin_bloqueo(&env));
     assert_eq!(salida.dia, 9);
     assert_eq!(salida.valor, 6);
     assert_eq!(salida.puntaje_dia, 6);
     assert_eq!(salida.intentos, 1);
     assert!(!salida.fin_dia);
     assert_eq!(salida.efecto, Efecto::InicioCadena(6, 6));
+    assert!(salida.bloqueados.is_empty());
 }
 
 #[test]
