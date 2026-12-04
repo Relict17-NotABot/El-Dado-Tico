@@ -121,3 +121,27 @@ pub fn generar_ofertas(sorteo: &mut dyn FnMut(u32) -> u32) -> Ofertas {
     let [a, b, c, d, _, _] = pool;
     Ofertas { a, b, par: (c, d) }
 }
+
+/// Valida la elección de bloqueo contra las ofertas vigentes.
+///
+/// Válidas: vacía; un número de A, de B o del par; o los dos números del par.
+/// Inválidas: combinar ofertas (A+B, A+par…), números no ofrecidos,
+/// duplicados, más de 2 o fuera de 1..=6.
+///
+/// Errores: `BloqueoNoDisponible` si se pide bloquear sin ofertas (intento 1,
+/// día nuevo o terminado); `BloqueoInvalido` en el resto de casos.
+pub fn validar_eleccion(ofertas: Option<&Ofertas>, eleccion: &[u32]) -> Result<Bloqueo, ErrorDado> {
+    if eleccion.is_empty() {
+        return Ok(Bloqueo::ninguno());
+    }
+    let ofertas = ofertas.ok_or(ErrorDado::BloqueoNoDisponible)?;
+    if eleccion.iter().any(|x| !CARAS.contains(x)) {
+        return Err(ErrorDado::BloqueoInvalido);
+    }
+    let (p, q) = ofertas.par;
+    match eleccion {
+        [x] if [ofertas.a, ofertas.b, p, q].contains(x) => Ok(Bloqueo::una(*x)),
+        [x, y] if (*x, *y) == (p, q) || (*x, *y) == (q, p) => Ok(Bloqueo::dos(*x, *y)),
+        _ => Err(ErrorDado::BloqueoInvalido),
+    }
+}
