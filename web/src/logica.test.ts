@@ -67,6 +67,12 @@ describe("errores del contrato", () => {
     expect(codigoError("Error(Contract, #8)")).toBe(8);
   });
 
+  it("acepta el comentario del error que entrega el SDK", () => {
+    expect(codigoError("El jugador ya usó sus 5 intentos del día.")).toBe(1);
+    expect(codigoError("La elección de bloqueo no corresponde a las ofertas (combina ofertas, números…")).toBe(8);
+    expect(describirFallo("Se pidió bloquear sin ofertas vigentes (intento 1, día nuevo o terminado).").tipo).toBe("contrato");
+  });
+
   it("acepta el nombre que devuelven los bindings", () => {
     expect(codigoError("SinIntentos")).toBe(1);
     expect(codigoError("BloqueoNoDisponible")).toBe(7);
