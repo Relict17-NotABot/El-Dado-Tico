@@ -180,7 +180,8 @@ pub enum Efecto {
     ParPares(u32, u32, i64),
     /// Par de impares: resta `anterior × actual`: `(anterior, actual, puntos < 0)`.
     ParImpares(u32, u32, i64),
-    /// Salió un 1: el puntaje del día vuelve a 0. `(puntos_perdidos)`.
+    /// Salió un 1: los puntos del día quedan en riesgo hasta el siguiente tiro
+    /// (un 6 los salva). `(puntos_en_riesgo)`; en el quinto tiro se pierden ya.
     Uno(i64),
     /// Salió un 6 justo después de un 1: `(puntos_ganados)` (siempre `JACKPOT`).
     Jackpot(i64),
