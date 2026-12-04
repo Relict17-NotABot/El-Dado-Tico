@@ -1239,3 +1239,149 @@ fn cada_tiro_consume_las_ofertas_del_estado() {
     let (nuevo, _) = aplicar_tiro(&estado, 5).unwrap();
     assert_eq!(nuevo.ofertas, crate::tipos::OfertasDia::Ninguna);
 }
+
+/// Lista de bloqueos para `lanzar` a partir de un slice.
+fn lista(env: &Env, caras: &[u32]) -> soroban_sdk::Vec<u32> {
+    let mut v = soroban_sdk::Vec::new(env);
+    for c in caras {
+        v.push_back(*c);
+    }
+    v
+}
+
+/// Ofertas vigentes del jugador (falla si no hay).
+fn ofertas_de(client: &DadoTicoContractClient, jugador: &Address) -> crate::tipos::Ofertas {
+    client
+        .ver_estado(jugador)
+        .ofertas
+        .disponibles()
+        .cloned()
+        .unwrap()
+}
+
+#[test]
+fn integracion_intento_1_no_admite_bloqueo_y_luego_hay_ofertas() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    assert_eq!(
+        client.try_lanzar(&jugador, &lista(&env, &[3])),
+        Err(Ok(ErrorDado::BloqueoNoDisponible))
+    );
+    // No se consumió el intento.
+    assert_eq!(client.ver_estado(&jugador).intentos, 0);
+
+    let r = client.lanzar(&jugador, &sin_bloqueo(&env));
+    assert!(r.bloqueados.is_empty());
+    let estado = client.ver_estado(&jugador);
+    assert!(estado.ofertas.disponibles().is_some());
+    assert_eq!(r.ofertas, estado.ofertas);
+}
+
+#[test]
+fn integracion_bloqueo_valido_nunca_deja_salir_las_caras_bloqueadas() {
+    let (env, client) = preparar();
+    for i in 0..50 {
+        let jugador = Address::generate(&env);
+        client.lanzar(&jugador, &sin_bloqueo(&env));
+        let o = ofertas_de(&client, &jugador);
+        let eleccion: &[u32] = match i % 5 {
+            0 => &[o.a],
+            1 => &[o.b],
+            2 => &[o.par.0],
+            3 => &[o.par.1],
+            _ => &[o.par.0, o.par.1],
+        };
+        let r = client.lanzar(&jugador, &lista(&env, eleccion));
+        assert_eq!(r.bloqueados, lista(&env, eleccion));
+        assert!(!eleccion.contains(&r.valor), "{eleccion:?} dio {}", r.valor);
+        assert_eq!(r.intentos, 2);
+    }
+}
+
+#[test]
+fn integracion_eleccion_no_ofrecida_es_invalida_y_no_consume_intento() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    client.lanzar(&jugador, &sin_bloqueo(&env));
+    let antes = client.ver_estado(&jugador);
+    let o = antes.ofertas.disponibles().cloned().unwrap();
+    let no_ofrecido = (1..=6)
+        .find(|x| ![o.a, o.b, o.par.0, o.par.1].contains(x))
+        .unwrap();
+
+    for eleccion in [
+        std::vec![no_ofrecido],
+        std::vec![o.a, o.b],
+        std::vec![o.par.0, o.par.0],
+        std::vec![o.par.0, o.par.1, o.a],
+        std::vec![9],
+    ] {
+        assert_eq!(
+            client.try_lanzar(&jugador, &lista(&env, &eleccion)),
+            Err(Ok(ErrorDado::BloqueoInvalido)),
+            "{eleccion:?}"
+        );
+    }
+    // El estado no cambió: mismo intento y mismas ofertas.
+    assert_eq!(client.ver_estado(&jugador), antes);
+}
+
+#[test]
+fn integracion_sin_ofertas_tras_el_quinto_tiro_y_tras_tres_seises() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    let mut r = client.lanzar(&jugador, &sin_bloqueo(&env));
+    while !r.fin_dia {
+        assert!(r.ofertas.disponibles().is_some());
+        r = client.lanzar(&jugador, &sin_bloqueo(&env));
+    }
+    assert_eq!(r.ofertas, crate::tipos::OfertasDia::Ninguna);
+    assert_eq!(
+        client.ver_estado(&jugador).ofertas,
+        crate::tipos::OfertasDia::Ninguna
+    );
+
+    let otro = Address::generate(&env);
+    let r = provocar_tres_seises(&env, &client, &otro, &Stats::default());
+    assert!(matches!(r.efecto, Efecto::TresSeises(_, _)));
+    assert_eq!(r.ofertas, crate::tipos::OfertasDia::Ninguna);
+    assert_eq!(
+        client.ver_estado(&otro).ofertas,
+        crate::tipos::OfertasDia::Ninguna
+    );
+}
+
+#[test]
+fn integracion_ofertas_de_un_dia_no_sirven_al_siguiente() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    client.lanzar(&jugador, &sin_bloqueo(&env));
+    let o = ofertas_de(&client, &jugador);
+
+    avanzar_dias(&env, 1);
+    assert_eq!(
+        client.ver_estado(&jugador).ofertas,
+        crate::tipos::OfertasDia::Ninguna
+    );
+    assert_eq!(
+        client.try_lanzar(&jugador, &lista(&env, &[o.a])),
+        Err(Ok(ErrorDado::BloqueoNoDisponible))
+    );
+}
+
+#[test]
+fn bloquear_el_6_tras_un_1_hace_imposible_el_jackpot() {
+    use crate::bloqueos::{caras_permitidas, tiro_desde_indice, Bloqueo};
+    let bloqueo = Bloqueo::una(6);
+    let caras = caras_permitidas(&bloqueo);
+    assert!(!caras.como_slice().contains(&6));
+
+    // Tras un 1 (zona de peligro), ninguna cara permitida da jackpot.
+    let (tras_uno, _) = forzar(&[1]);
+    assert!(tras_uno.zona_peligro);
+    for idx in 0..caras.len() {
+        let tiro = tiro_desde_indice(&bloqueo, idx).unwrap();
+        let (_, efecto) = aplicar_tiro(&tras_uno, tiro).unwrap();
+        assert!(!matches!(efecto, Efecto::Jackpot(_)), "tiro {tiro}");
+    }
+}
