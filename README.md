@@ -8,9 +8,9 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 
 ## Contrato en Testnet
 
-- **Dirección:** `CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4`
+- **Dirección:** `CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG`
 - **Desplegado:** 3 de diciembre de 2026 (hora de Costa Rica).
-- **Explorador:** <https://stellar.expert/explorer/testnet/contract/CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4>
+- **Explorador:** <https://stellar.expert/explorer/testnet/contract/CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG>
 - Detalles, pruebas de humo y TTL: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). Para redesplegar:
   `./scripts/desplegar.sh`.
 
@@ -29,11 +29,16 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
   termina de inmediato; el resto del día `lanzar` devuelve `DiaTerminado`. El `mejor` no se toca.
   El día cuenta como jugado (`ultimo_dia = hoy`), así que la racha sigue desde 0 mañana. El 6 del
   jackpot también cuenta: `1, 6, 6, 6` pierde el día.
-- **Sale 1** (Fase 3): el puntaje del día pasa a 0, la cadena se limpia y se activa la **zona de
-  peligro**. Consume el intento, pero no se pierden los restantes.
-- **Jackpot** (Fase 3): un 6 justo después de un 1 suma **+50** (`JACKPOT`). Ese 6 no empieza
-  cadena. La zona de peligro dura un solo tiro: otro 1 la reactiva; cualquier otro valor la
-  consume y se evalúa normal (`1, 3, 6` → 9, sin jackpot).
+- **Sale 1** (Fase 3, ajustada en la Fase 7): los puntos del día quedan **en riesgo** (no se
+  tocan todavía), la cadena se limpia y se activa la **zona de peligro**. Consume el intento, pero
+  no se pierden los restantes. Si el siguiente tiro **no** es 6, los puntos en riesgo se pierden
+  (el puntaje pasa a 0) y ese tiro se evalúa normal: `4, 4, 1, 3` → 3. Un 1 en el **quinto** tiro
+  los pierde ya (no queda tiro para salvarlos), y si el día queda sin terminar tras un 1, el cierre
+  perezoso los cuenta como perdidos.
+- **Jackpot** (Fase 3): un 6 justo después de un 1 **salva los puntos en riesgo** y suma **+50**
+  (`JACKPOT`): `4, 4, 1, 6` → 70. Ese 6 no empieza cadena. La zona de peligro dura un solo tiro:
+  otro 1 la reactiva (sobre 0, porque ese 1 ya hizo perder los anteriores); cualquier otro valor
+  la consume y se evalúa normal (`1, 3, 6` → 9, sin jackpot).
 - **Escalerita** (Fase 4): si los dos tiros previos del historial y el actual son **ascendentes y
   consecutivos** (`n, n+1, n+2`), el tiro suma `n × (n+1) × (n+2)` **en lugar de** su valor.
   Solo cuentan las ascendentes: `6, 5, 4` o `2, 4, 6` no son escalerita.
@@ -106,7 +111,7 @@ limitación de `soroban-sdk` 30 explicada abajo para `Cadena`.
 | `InicioCadena` | `(valor, puntos)` | Empieza cadena y suma su valor. |
 | `ParPares` | `(anterior, actual, puntos)` | Completa un par de pares: suma el producto. |
 | `ParImpares` | `(anterior, actual, puntos)` | Completa un par de impares: `puntos` negativo. |
-| `Uno` | `(puntos_perdidos)` | Salió un 1: el puntaje del día que se perdió. |
+| `Uno` | `(puntos_en_riesgo)` | Salió un 1: los puntos del día que quedan en riesgo (perdidos si fue el quinto tiro). |
 | `Jackpot` | `(puntos_ganados)` | 6 tras un 1: siempre 50. |
 | `TresSeises` | `(puntaje_dia_perdido, racha_perdida)` | Se perdió el día y la racha. |
 | `Escalerita` | `(puntos)` | `n, n+1, n+2` ascendente: suma el producto. |

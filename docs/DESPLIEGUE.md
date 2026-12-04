@@ -4,7 +4,25 @@ Registro del despliegue de la Fase 6. Este archivo no contiene claves: las ident
 (`deployer`, `jugador1`, `jugador2`) viven en la configuración del Stellar CLI, fuera del repo,
 y aquí solo aparecen sus direcciones públicas.
 
-## Datos del despliegue
+## Redespliegue del 2026-12-03 (Fase 7): regla del 1 con puntos en riesgo
+
+Al probar el frontend se pidió cambiar la regla del 1: ahora deja los puntos en riesgo y solo se
+pierden si el siguiente tiro no es 6 (ver el README). Es un contrato nuevo, con dirección nueva
+y el top vacío. El contrato anterior (`CDAMYMTV…GRU4`) sigue en Testnet, pero el frontend ya no
+lo usa.
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-03, ~22:55 hora de Costa Rica |
+| Contrato | `CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG` (alias del CLI: `dado_tico`) |
+| Hash del wasm | `a3e984e0700f587bf690686e2ca04f9a5bb6a428987b5c774407d3bef245bf26` (19.120 bytes) |
+| Transacción de despliegue | [`ddcfe1e6…c79d`](https://stellar.expert/explorer/testnet/tx/ddcfe1e6f5f422419cba4fb4cac53b0bce9329e588d449707754c2a371abc79d) |
+| TTL | Instancia hasta el ledger 9.177.206 y wasm hasta 9.177.207 (`./scripts/desplegar.sh`) |
+| Explorador | <https://stellar.expert/explorer/testnet/contract/CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG> |
+
+Prueba de humo: `ver_top` → `[]`; `lanzar` de `jugador2` sacó un 1 (`Uno(0)`, `zona_peligro: true`).
+
+## Datos del despliegue (Fase 6, contrato anterior)
 
 | Dato | Valor |
 |---|---|
