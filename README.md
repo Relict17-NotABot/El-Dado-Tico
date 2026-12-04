@@ -2,11 +2,11 @@
 
 Contrato Soroban (Rust, `soroban-sdk` 30.0.0) para el minijuego **El Dado Tico** en Stellar Testnet.
 
-Estado actual: **Fase 4** — escalerita ascendente, el 1, el jackpot y los tres seises (Fases 3 y 4),
-encima de las cadenas de pares e impares (Fase 2) y la base de la Fase 1 (límite de 5 intentos por día, cierre de día normal y
+Estado actual: **Fase 5** — bloqueos de caras (Fase 5), escalerita ascendente, el 1, el jackpot y
+los tres seises (Fases 3 y 4), encima de las cadenas de pares e impares (Fase 2) y la base de la Fase 1 (límite de 5 intentos por día, cierre de día normal y
 perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 
-## Reglas (Fases 1 a 4)
+## Reglas (Fases 1 a 5)
 
 - Cada jugador (`Address`) tiene **5 intentos por día**.
 - El día se calcula como `(timestamp_del_ledger − 6 h) / 86400`, así que reinicia a la
@@ -55,19 +55,41 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
   lectura). El cierre es **idempotente**: un día ya cerrado (por ejemplo, por tres 6) no se
   vuelve a contar.
 
-Los bloqueos llegan en la Fase 5.
+### Bloqueos (Fase 5)
+
+Los bloqueos **no cambian el puntaje**: solo deciden qué caras pueden salir. El máximo del día
+sigue siendo 179.
+
+- Tras cada tiro de los intentos 1 a 4 (si el día no terminó), el contrato genera 3 ofertas para
+  el **siguiente** tiro, con 4 números distintos:
+  - **A**: un número. **B**: otro número. **C**: un par (se puede bloquear uno o los dos).
+- Elecciones válidas para `bloquear`: vacía; un número de A, de B o del par; o los dos del par.
+  No vale combinar ofertas (A+B, A+par…), números no ofrecidos, duplicados, más de 2 ni fuera de
+  1..=6 (`BloqueoInvalido`). Una elección inválida no consume el intento.
+- El intento 1 no admite bloqueo y no hay ofertas tras el intento 5 ni tras tres 6
+  (`BloqueoNoDisponible`). Las ofertas viven en el `EstadoDia` del día: se consumen en el tiro
+  siguiente y no pasan a otro día.
+- El tiro se sortea entre las caras no bloqueadas (5 con un bloqueo, 4 con dos). Ejemplo:
+  bloquear el 6 justo después de un 1 hace imposible el jackpot.
+- Las ofertas se generan con un barajado parcial de Fisher-Yates sobre `env.prng()`
+  (`bloqueos::generar_ofertas`, con el sorteo inyectable para las pruebas).
 
 ## Funciones públicas
 
 | Función | Devuelve | Descripción |
 |---|---|---|
-| `lanzar(jugador)` | `ResultadoTiro` | Requiere la firma del jugador. Tira, guarda y publica `TiroEvento`. |
-| `ver_estado(jugador)` | `EstadoDia` | Intentos, puntaje y cadena pendiente del día actual. |
+| `lanzar(jugador, bloquear: Vec<u32>)` | `ResultadoTiro` | Requiere la firma del jugador. Aplica el bloqueo, tira, guarda y publica `TiroEvento`. |
+| `ver_estado(jugador)` | `EstadoDia` | Intentos, puntaje, cadena, historial y ofertas del día actual. |
 | `ver_jugador(jugador)` | `Stats` | Acumulado, mejor, último día cerrado y día activo. |
 | `ver_top()` | `Vec<EntradaTop>` | Top 10 por `mejor`, de mayor a menor. |
 
 Evento por cada tiro: `TiroEvento` (`#[contractevent]`), tópicos `("dado_tico", "tiro", jugador)`
-y datos `dia, valor, puntaje_dia, intentos, fin_dia, efecto`.
+y datos `dia, valor, puntaje_dia, intentos, fin_dia, efecto, bloqueados, ofertas`.
+
+`ResultadoTiro.bloqueados` son las caras bloqueadas en ese tiro y `ResultadoTiro.ofertas` las
+ofertas para el siguiente. `EstadoDia.ofertas` es `OfertasDia::Ninguna` u
+`OfertasDia::Disponibles(Ofertas { a, b, par })`: equivale a un `Option<Ofertas>` por la misma
+limitación de `soroban-sdk` 30 explicada abajo para `Cadena`.
 
 `Efecto` indica qué pasó en el tiro (`puntos` es el cambio pedido; el puntaje real tiene piso 0):
 
@@ -90,7 +112,7 @@ a un `Option<TiroPendiente>`: se usa un enum porque `soroban-sdk` 30 no genera l
 pruebas (`testutils`) para un `Option<struct propio>` dentro de un `#[contracttype]`.
 
 Errores propios (`#[contracterror]`): `SinIntentos`, `DiaTerminado`, `TiroFueraDeRango`,
-`DiaFueraDeRango`, `Desbordamiento`, `EstadoInvalido`.
+`DiaFueraDeRango`, `Desbordamiento`, `EstadoInvalido`, `BloqueoNoDisponible`, `BloqueoInvalido`.
 
 ## Almacenamiento y TTL
 
@@ -123,6 +145,7 @@ contracts/dado-tico/src/
 ├── lib.rs             # Funciones públicas del contrato
 ├── tipos.rs           # EstadoDia, Cadena, TiroPendiente, Stats, EntradaTop, DataKey, Efecto, ...
 ├── reglas.rs          # Lógica pura (sin Env), probada con tiros forzados
+├── bloqueos.rs        # Bloqueos puros: ofertas, elección y caras permitidas
 ├── errores.rs         # Errores propios con #[contracterror]
 ├── almacenamiento.rs  # Lecturas/escrituras y TTL
 └── test.rs            # Pruebas unitarias y de integración
