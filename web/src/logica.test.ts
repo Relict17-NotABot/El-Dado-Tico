@@ -186,3 +186,11 @@ describe("modo peligro tras un 1", () => {
     expect(enPeligro(estado({ intentos: 5, zona_peligro: true, cerrado: true }))).toBe(false);
   });
 });
+
+describe("fiesta de monedas", () => {
+  it("escalerita y jackpot traen lluvia de monedas; los demás no", () => {
+    expect(selloDe({ tag: "Escalerita", values: [120n] }).fiesta).toBe("escalerita");
+    expect(selloDe({ tag: "Jackpot", values: [50n] }).fiesta).toBe("jackpot");
+    expect(selloDe({ tag: "ParPares", values: [2, 4, 8n] }).fiesta).toBeUndefined();
+  });
+});
