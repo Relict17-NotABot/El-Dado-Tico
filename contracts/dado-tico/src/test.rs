@@ -65,12 +65,13 @@ fn tiros_fuera_de_rango_devuelven_error_propio() {
 #[test]
 fn reglas_cierran_en_el_quinto_tiro_y_rechazan_el_sexto() {
     let mut estado = EstadoDia::nuevo(3);
-    for valor in 1..=INTENTOS_POR_DIA {
+    // Paridades alternas: cada tiro empieza cadena y suma su valor.
+    for valor in 2..=INTENTOS_POR_DIA + 1 {
         let (siguiente, _) = aplicar_tiro(&estado, valor).unwrap();
         estado = siguiente;
     }
     assert_eq!(estado.intentos, 5);
-    assert_eq!(estado.puntaje_dia, 15);
+    assert_eq!(estado.puntaje_dia, 20);
     assert!(estado.cerrado);
     assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::SinIntentos));
 
@@ -427,11 +428,16 @@ fn top_actualiza_al_jugador_sin_duplicarlo() {
 #[test]
 fn top_desde_partidas_reales_con_12_jugadores() {
     let (env, client) = preparar();
-    for _ in 0..12 {
+    // Un jugador que cierra con `mejor = 0` no entra al top.
+    let mut con_puntos = 0;
+    for _ in 0..15 {
         let j = Address::generate(&env);
-        jugar_dia(&client, &j);
+        if jugar_dia(&client, &j) > 0 {
+            con_puntos += 1;
+        }
     }
     let top = client.ver_top();
+    assert!(con_puntos >= 10);
     assert_eq!(top.len(), 10);
     for i in 1..top.len() {
         assert!(top.get(i - 1).unwrap().mejor >= top.get(i).unwrap().mejor);
@@ -603,25 +609,10 @@ fn el_producto_es_solo_contra_el_tiro_anterior() {
 }
 
 #[test]
-fn en_fase_2_el_1_y_el_6_son_tiros_normales() {
-    // 1 y 3 son impares normales: 1 − 3 → 0 (sin regla especial del 1).
-    let (estado, _) = forzar(&[1, 3]);
-    assert_eq!(estado.puntaje_dia, 0);
-    // 1 y luego 6: solo cambia la paridad (sin jackpot todavía).
-    let (estado, efectos) = forzar(&[1, 6]);
-    assert_eq!(estado.puntaje_dia, 7);
-    assert_eq!(efectos[1], Efecto::InicioCadena(6, 6));
-    // Tres 6: 6 (+6), 6 (+36), 6 empieza cadena (+6) = 48; el día sigue.
-    let (estado, _) = forzar(&[6, 6, 6]);
-    assert_eq!(estado.puntaje_dia, 48);
-    assert!(!estado.cerrado);
-}
-
-#[test]
 fn dia_completo_con_cadenas() {
-    // 4 (+4), 2 (+8) = 12; 1 (+1) = 13; 6 (+6) = 19; 5 (+5) = 24.
-    let (estado, _) = forzar(&[4, 2, 1, 6, 5]);
-    assert_eq!(estado.puntaje_dia, 24);
+    // 4 (+4), 2 (+8) = 12; 3 (+3) = 15; 6 (+6) = 21; 5 (+5) = 26.
+    let (estado, _) = forzar(&[4, 2, 3, 6, 5]);
+    assert_eq!(estado.puntaje_dia, 26);
     assert_eq!(estado.intentos, 5);
     assert!(estado.cerrado);
     assert_eq!(aplicar_tiro(&estado, 2), Err(ErrorDado::SinIntentos));
@@ -697,4 +688,15 @@ fn paso_comun_cuenta_seises_y_consume_la_zona_de_peligro() {
 
     let sin_seis = crate::reglas::paso_comun(&con_seis, 4).unwrap();
     assert_eq!(sin_seis.seises_seguidos, 0);
+}
+
+#[test]
+fn sale_uno_borra_el_puntaje_y_la_cadena_sin_perder_intentos() {
+    let (estado, efectos) = forzar(&[4, 4, 1]);
+    assert_eq!(estado.puntaje_dia, 0);
+    assert_eq!(efectos[2], Efecto::Uno(20));
+    assert_eq!(estado.cadena, Cadena::Vacia);
+    assert!(estado.zona_peligro);
+    assert_eq!(estado.intentos, 3);
+    assert!(!estado.cerrado);
 }

@@ -51,6 +51,10 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
 
     let base = paso_comun(estado, valor)?;
 
+    // 2. Sale 1.
+    if valor == 1 {
+        return Ok(regla_uno(&base));
+    }
     // 5. Pares/impares.
     regla_cadena(&base, valor)
 }
@@ -88,6 +92,19 @@ fn sumar_puntaje(puntaje: i64, puntos: i64) -> Result<i64, ErrorDado> {
         .checked_add(puntos)
         .ok_or(ErrorDado::Desbordamiento)?
         .max(0))
+}
+
+/// Regla 2: sale 1. El puntaje del día vuelve a 0, la cadena se limpia y
+/// se activa la zona de peligro. Consume el intento, pero no se pierden los
+/// restantes.
+fn regla_uno(base: &EstadoDia) -> (EstadoDia, Efecto) {
+    let nuevo = EstadoDia {
+        puntaje_dia: 0,
+        cadena: Cadena::Vacia,
+        zona_peligro: true,
+        ..base.clone()
+    };
+    (nuevo, Efecto::Uno(base.puntaje_dia))
 }
 
 /// Regla 5 aplicada sobre el estado ya pasado por el paso común.
