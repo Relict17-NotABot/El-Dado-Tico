@@ -6,6 +6,7 @@
 //! desde/hacia `soroban_sdk::Vec<u32>`.
 
 use crate::errores::ErrorDado;
+use crate::tipos::Ofertas;
 
 /// Caras del dado.
 pub const CARAS: [u32; 6] = [1, 2, 3, 4, 5, 6];
@@ -101,4 +102,22 @@ pub fn tiro_desde_indice(bloqueados: &Bloqueo, idx: u32) -> Result<u32, ErrorDad
         .get(i)
         .copied()
         .ok_or(ErrorDado::TiroFueraDeRango)
+}
+
+/// Genera las ofertas del siguiente tiro: 4 números distintos de 1..=6 con un
+/// barajado parcial de Fisher-Yates. `sorteo(n)` debe devolver un valor en
+/// `0..n` (en `lib.rs` viene de `env.prng()`; en las pruebas es determinista).
+/// Se piden `sorteo(6)`, `sorteo(5)`, `sorteo(4)` y `sorteo(3)`: 360 resultados.
+pub fn generar_ofertas(sorteo: &mut dyn FnMut(u32) -> u32) -> Ofertas {
+    let mut pool = CARAS;
+    let mut restantes: u32 = 6;
+    for i in 0..4usize {
+        // `% restantes` protege contra un sorteo fuera de rango: j ∈ i..6.
+        let salto = sorteo(restantes) % restantes;
+        let j = i + usize::try_from(salto).unwrap_or(0);
+        pool.swap(i, j);
+        restantes -= 1;
+    }
+    let [a, b, c, d, _, _] = pool;
+    Ofertas { a, b, par: (c, d) }
 }
