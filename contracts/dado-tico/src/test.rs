@@ -1161,3 +1161,44 @@ fn generar_ofertas_sobre_las_360_secuencias_de_sorteo() {
     let nums = [o.a, o.b, o.par.0, o.par.1];
     assert!(nums.iter().all(|x| (1..=6).contains(x)));
 }
+
+#[test]
+fn validar_eleccion_acepta_casos_validos_y_rechaza_invalidos() {
+    use crate::bloqueos::{validar_eleccion, Bloqueo};
+    let o = crate::tipos::Ofertas {
+        a: 2,
+        b: 5,
+        par: (1, 6),
+    };
+    let ok = |e: &[u32]| validar_eleccion(Some(&o), e);
+
+    // Válidas.
+    assert_eq!(ok(&[]), Ok(Bloqueo::ninguno()));
+    assert_eq!(ok(&[2]), Ok(Bloqueo::una(2)));
+    assert_eq!(ok(&[5]), Ok(Bloqueo::una(5)));
+    assert_eq!(ok(&[1]), Ok(Bloqueo::una(1)));
+    assert_eq!(ok(&[6]), Ok(Bloqueo::una(6)));
+    assert_eq!(ok(&[1, 6]), Ok(Bloqueo::dos(1, 6)));
+    assert_eq!(ok(&[6, 1]), Ok(Bloqueo::dos(6, 1)));
+
+    // Inválidas.
+    let invalido = Err(ErrorDado::BloqueoInvalido);
+    assert_eq!(ok(&[2, 5]), invalido); // A + B
+    assert_eq!(ok(&[2, 1]), invalido); // A + un número del par
+    assert_eq!(ok(&[5, 6]), invalido); // B + un número del par
+    assert_eq!(ok(&[3]), invalido); // no ofrecido
+    assert_eq!(ok(&[4, 3]), invalido); // no ofrecidos
+    assert_eq!(ok(&[1, 1]), invalido); // duplicado
+    assert_eq!(ok(&[2, 2]), invalido); // duplicado
+    assert_eq!(ok(&[1, 6, 2]), invalido); // más de 2
+    assert_eq!(ok(&[0]), invalido); // fuera de rango
+    assert_eq!(ok(&[7]), invalido); // fuera de rango
+    assert_eq!(ok(&[1, 9]), invalido); // fuera de rango
+
+    // Sin ofertas: vacía vale, cualquier bloqueo no está disponible.
+    assert_eq!(validar_eleccion(None, &[]), Ok(Bloqueo::ninguno()));
+    assert_eq!(
+        validar_eleccion(None, &[3]),
+        Err(ErrorDado::BloqueoNoDisponible)
+    );
+}
