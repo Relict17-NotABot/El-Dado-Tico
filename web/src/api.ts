@@ -64,58 +64,68 @@ export type PasoEnvio = "firma" | "enviando" | "confirmando";
 /**
  * Lanza el dado: simula, pide la firma a la wallet, envía y espera la
  * confirmación. El valor y el efecto salen SOLO del resultado confirmado.
+ *
+ * El envío y la espera se hacen a mano (no con `signAndSend`): a veces el RPC
+ * de Testnet entrega la transacción confirmada sin `returnValue`, y el SDK
+ * falla con "Cannot read properties of undefined (reading 'switch')" aunque el
+ * tiro ya esté en el ledger. Aquí se consulta por hash hasta tener el valor.
  */
 export async function lanzar(
   jugador: string,
   bloquear: number[],
   alPaso: (paso: PasoEnvio) => void,
 ): Promise<ResultadoTiro> {
-  const tx = await cliente(jugador).lanzar({ jugador, bloquear });
-  // Si la simulación ya da un error del contrato, no se pide firma.
-  desenvolver(tx.result);
+  const c = cliente(jugador);
+  const tx = await c.lanzar({ jugador, bloquear });
+
+  // 1. Simulación: si el contrato ya rechaza el tiro, no se pide firma.
+  let simulado;
+  try {
+    simulado = tx.result;
+  } catch (e) {
+    const sim = tx.simulation;
+    if (sim && rpc.Api.isSimulationError(sim)) throw new ErrorContrato(sim.error);
+    throw e;
+  }
+  desenvolver(simulado);
+
+  // 2. Firma en la wallet.
   alPaso("firma");
-  const enviado = await tx.signAndSend({
-    signTransaction: async (xdr, opts) => {
-      const firmado = await firmar(xdr, opts);
-      alPaso("enviando");
-      return firmado;
-    },
-    watcher: {
-      onSubmitted: () => alPaso("confirmando"),
-      onProgress: () => alPaso("confirmando"),
-    },
-  });
-  return desenvolver(await resultadoConfirmado(enviado));
+  await tx.sign({ signTransaction: firmar });
+  const firmada = tx.signed;
+  if (!firmada) throw new Error("La wallet no devolvió la transacción firmada.");
+
+  // 3. Envío.
+  alPaso("enviando");
+  const envio = await servidor.sendTransaction(firmada);
+  if (envio.status === "ERROR" || envio.status === "TRY_AGAIN_LATER") {
+    throw new Error(`Testnet rechazó el envío (${envio.status}). Network: vuelve a lanzar.`);
+  }
+
+  // 4. Confirmación: se espera por hash hasta tener el resultado.
+  alPaso("confirmando");
+  return desenvolver(await esperarResultado(c, envio.hash));
 }
 
-type Enviado = {
-  result: unknown;
-  sendTransactionResponse?: { hash: string };
-};
-
-/**
- * A veces el RPC entrega la transacción confirmada sin `returnValue` y el SDK
- * falla con "Cannot read properties of undefined (reading 'switch')". El tiro
- * ya quedó en el ledger: se vuelve a pedir la transacción por su hash y se lee
- * el resultado con la especificación del contrato.
- */
-async function resultadoConfirmado(enviado: Enviado): Promise<Parameters<typeof desenvolver<ResultadoTiro>>[0]> {
-  try {
-    return enviado.result as Parameters<typeof desenvolver<ResultadoTiro>>[0];
-  } catch (e) {
-    const hash = enviado.sendTransactionResponse?.hash;
-    if (!hash) throw e;
-    const spec = cliente().spec;
-    for (let intento = 0; intento < 10; intento++) {
-      const tx = await servidor.getTransaction(hash);
-      if (tx.status === rpc.Api.GetTransactionStatus.SUCCESS && tx.returnValue) {
-        return spec.funcResToNative("lanzar", tx.returnValue);
+async function esperarResultado(c: Client, hash: string) {
+  let confirmadaSinValor = 0;
+  for (let intento = 0; intento < 40; intento++) {
+    try {
+      const r = await servidor.getTransaction(hash);
+      if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        if (r.returnValue) return c.spec.funcResToNative("lanzar", r.returnValue);
+        // Confirmada pero el RPC aún no trae el valor: se reintenta un poco.
+        if (++confirmadaSinValor >= 6) throw new TiroSinResultado();
+      } else if (r.status === rpc.Api.GetTransactionStatus.FAILED) {
+        throw new Error("La transacción falló en Testnet. Tu estado se recarga.");
       }
-      if (tx.status === rpc.Api.GetTransactionStatus.FAILED) break;
-      await new Promise((ok) => setTimeout(ok, 1500));
+    } catch (e) {
+      if (e instanceof TiroSinResultado || (e instanceof Error && e.message.startsWith("La transacción falló"))) throw e;
+      // Error de red al consultar: se reintenta.
     }
-    throw new TiroSinResultado();
+    await new Promise((ok) => setTimeout(ok, 1500));
   }
+  throw new TiroSinResultado();
 }
 
 /** El tiro se envió, pero no se pudo leer su resultado: hay que recargar el estado. */
