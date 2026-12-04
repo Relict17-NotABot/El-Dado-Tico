@@ -1,0 +1,78 @@
+# Despliegue en Stellar Testnet
+
+Registro del despliegue de la Fase 6. Este archivo no contiene claves: las identidades
+(`deployer`, `jugador1`, `jugador2`) viven en la configuración del Stellar CLI, fuera del repo,
+y aquí solo aparecen sus direcciones públicas.
+
+## Datos del despliegue
+
+| Dato | Valor |
+|---|---|
+| Red | Stellar Testnet (`Test SDF Network ; September 2015`, protocolo 30) |
+| Fecha | 2026-12-03, 19:2x hora de Costa Rica (2026-12-04 01:2x UTC) |
+| Contrato | `CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4` (alias del CLI: `dado_tico`) |
+| Hash del wasm | `208efde912714a66de37c9e1934503ebdab15123dbdd979b5dd5c8cb8c852863` |
+| Tamaño del wasm | 18.182 bytes optimizado (20.068 sin optimizar) |
+| Transacción de despliegue | [`66aa5cca…7bdc`](https://stellar.expert/explorer/testnet/tx/66aa5cca904133f8a6d0fd15c9b75e6cc8c7732343d9dcd8857296ea82af7bdc) |
+| Explorador | <https://stellar.expert/explorer/testnet/contract/CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4> |
+| Herramientas | `stellar` 30.0.1, `soroban-sdk` 30.0.0, perfil `release` con `overflow-checks = true` |
+
+El contrato no tiene administrador. Su `__constructor` no recibe argumentos (guarda la versión en
+la instancia), así que el despliegue lo ejecuta solo y no hace falta inicializarlo.
+
+### Identidades (solo direcciones públicas)
+
+| Identidad | Uso | Dirección |
+|---|---|---|
+| `deployer` | Despliega y paga la extensión del TTL | `GCGVRMG4WNYQSY6YM4MXD33GTN6GVYU2DV46FC4UY7C3CY7THVXH26WL` |
+| `jugador1` | Pruebas de humo | `GACPFCH2TOPEAHUGQHV6R4GH4QDTIIDNLJY5R2YFIE5BIRKEV465ZJYC` |
+| `jugador2` | Independencia entre jugadores | `GD2EDV7RHQ2QSKE22VVXFZUZOU7RLFP7XGELRZ2A2MFJYRS6Z4UNRMW3` |
+
+Nota: `stellar keys generate --fund` y `stellar keys fund` no lograron conectar con Friendbot
+desde este equipo (`error sending request`), aunque el RPC sí respondía. Las cuentas se fondearon
+con `curl "https://friendbot.stellar.org/?addr=<dirección pública>"` (respuesta 200).
+
+## Pruebas de humo
+
+Comandos base (`I` = `stellar contract invoke --id dado_tico --network testnet`). Los errores
+propios se muestran como `Error(Contract, #n)`: 1 = `SinIntentos`, 7 = `BloqueoNoDisponible`,
+8 = `BloqueoInvalido`.
+
+| # | Prueba | Comando (resumido) | Resultado |
+|---|---|---|---|
+| 1 | Estado de un jugador nuevo | `I --source-account jugador1 -- ver_estado --jugador jugador1` | Vacío: día 20790, 0 intentos, `cadena: Vacia`, `ofertas: Ninguna` ✅ |
+| 2 | Top inicial | `I ... -- ver_top` | `[]` ✅ |
+| 3 | Bloqueo en el intento 1 | `I ... -- lanzar --jugador jugador1 --bloquear '[3]'` | `Error(Contract, #7)` `BloqueoNoDisponible` ✅ |
+| 4 | Intento 1 sin bloqueo | `... --bloquear '[]'` | Valor 1, `Uno(0)`, puntaje 0, ofertas A=2 B=4 par=(6,1) ✅ |
+| 5 | Elección no ofrecida | `... --bloquear '[3]'` y `'[2,4]'` (A+B) | Ambas `Error(Contract, #8)` `BloqueoInvalido`; `ver_estado` sigue en 1 intento con las mismas ofertas ✅ |
+| 6 | Sin autorización del jugador (ver nota) | Transacción con `--build-only` y `--source-account deployer`, simulada, firmada solo por `deployer` y enviada con `stellar tx send` | Falla: `failed account authentication` para la dirección de `jugador1` en `require_auth` (`Trapped`). No consume intento ✅ |
+| 7 | Intentos 2 a 5 de `jugador1` | `lanzar` con `[]`, `[2,1]` (par), `[4]` (A), `[4]` (A) | 5 → 5; 6 → 11; 2 → par de pares 6×2 = 23; 1 → `Uno(23)` → **0**, `fin_dia`. Ningún tiro salió entre los bloqueados ✅ |
+| 8 | Sexto intento | `... lanzar --jugador jugador1 --bloquear '[]'` | `Error(Contract, #1)` `SinIntentos` ✅ |
+| 9 | Día completo de `jugador2` | `lanzar` con `[]`, `[1]`, `[6]`, `[2]`, `[4,1]` | 5 → 9 → 4×4: 25 → 29 → 4×2: **37**. Bloqueos respetados ✅ |
+| 10 | Independencia | `ver_estado` / `ver_jugador` de ambos | Cada uno con sus 5 intentos, su historial y sus stats ✅ |
+| 11 | Stats tras cerrar el día | `ver_jugador` | `jugador1`: acumulado 0, mejor 0, `ultimo_dia` 20790. `jugador2`: acumulado 37, mejor 37 ✅ |
+| 12 | Top | `ver_top` | `[{jugador2, mejor: 37}]` (ver nota) ✅ |
+| 13 | Tres seises | — | No salieron por azar; está cubierto por las pruebas unitarias y de integración |
+
+**Nota sobre la prueba 6.** La primera vez se probó como dice la guía: `--source-account deployer`
+con `--jugador jugador1`. La llamada **tuvo éxito** y consumió el intento 2 de `jugador1` (salió
+un 5). No es un fallo del contrato: el CLI tiene la clave de `jugador1` en su almacén local y
+firmó por su cuenta la autorización de `jugador1`, así que `require_auth` recibió una firma
+válida. `--auth-mode enforce` no sirve para transacciones nuevas. La prueba correcta se hizo
+construyendo la transacción sin esa firma (`--build-only` → `stellar tx simulate` →
+`stellar tx sign --sign-with-key deployer` → `stellar tx send`), y ahí el contrato la rechazó.
+
+**Nota sobre la prueba 12.** `jugador1` no aparece en el top: su día cerró con 0 por el 1 del
+quinto intento. Por diseño, el top solo se actualiza cuando `mejor` sube, así que un jugador con
+`mejor = 0` no entra.
+
+**Red.** Hubo dos respuestas vacías pasajeras del RPC durante las pruebas; se reintentó con
+espera y ningún intento se consumió dos veces.
+
+## Si Testnet se reinicia
+
+Testnet se reinicia cada cierto tiempo y borra los contratos. Si el contrato desaparece:
+
+1. Fondear de nuevo la identidad `deployer` (ver la nota de Friendbot arriba).
+2. Ejecutar `./scripts/desplegar.sh`.
+3. Actualizar la dirección del contrato en el `README.md` y en este archivo.
