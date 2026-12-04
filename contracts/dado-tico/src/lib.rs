@@ -5,7 +5,10 @@ pub mod reglas;
 mod tipos;
 
 pub use errores::ErrorDado;
-pub use tipos::{Efecto, EntradaTop, EstadoDia, ResultadoTiro, Stats, TiroEvento, TiroPendiente};
+pub use tipos::{
+    Efecto, EntradaTop, EstadoDia, Ofertas, OfertasDia, ResultadoTiro, Stats, TiroEvento,
+    TiroPendiente,
+};
 
 use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 

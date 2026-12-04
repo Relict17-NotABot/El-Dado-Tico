@@ -11,7 +11,7 @@ use soroban_sdk::contracterror;
 pub enum ErrorDado {
     /// El jugador ya usó sus 5 intentos del día.
     SinIntentos = 1,
-    /// El día ya fue cerrado (por 5 tiros o por tres 6 en fases futuras).
+    /// El día terminó antes de tiempo por tres 6 seguidos.
     DiaTerminado = 2,
     /// El valor del dado está fuera de 1..=6.
     TiroFueraDeRango = 3,
@@ -21,4 +21,9 @@ pub enum ErrorDado {
     Desbordamiento = 5,
     /// Estado interno inconsistente (por ejemplo, un día cerrado mal marcado).
     EstadoInvalido = 6,
+    /// Se pidió bloquear sin ofertas vigentes (intento 1, día nuevo o terminado).
+    BloqueoNoDisponible = 7,
+    /// La elección de bloqueo no corresponde a las ofertas (combina ofertas,
+    /// números no ofrecidos, duplicados, más de 2 o fuera de 1..=6).
+    BloqueoInvalido = 8,
 }

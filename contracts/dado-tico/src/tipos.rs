@@ -33,6 +33,41 @@ pub struct EstadoDia {
     pub ultimo: Option<u32>,
     /// Penúltimo tiro real desde la última escalerita.
     pub penultimo: Option<u32>,
+    /// Ofertas de bloqueo para el siguiente tiro (solo tras los intentos 1 a 4).
+    /// Equivale a `Option<Ofertas>` (ver `OfertasDia`).
+    pub ofertas: OfertasDia,
+}
+
+/// Equivalente a `Option<Ofertas>`: como con `Cadena`, `soroban-sdk` 30 no
+/// genera la conversión XDR de pruebas de un `Option<struct propio>`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OfertasDia {
+    /// Sin ofertas: intento 1, día terminado o ya usadas.
+    Ninguna,
+    /// Ofertas vigentes para el siguiente tiro de este mismo día.
+    Disponibles(Ofertas),
+}
+
+impl OfertasDia {
+    pub fn disponibles(&self) -> Option<&Ofertas> {
+        match self {
+            OfertasDia::Ninguna => None,
+            OfertasDia::Disponibles(o) => Some(o),
+        }
+    }
+}
+
+/// Ofertas de bloqueo para el siguiente tiro. Los cuatro números son distintos.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Ofertas {
+    /// Oferta A: un número.
+    pub a: u32,
+    /// Oferta B: otro número.
+    pub b: u32,
+    /// Oferta C: un par; se puede bloquear uno de los dos o ambos.
+    pub par: (u32, u32),
 }
 
 /// Equivalente a `Option<TiroPendiente>`.
@@ -89,6 +124,7 @@ impl EstadoDia {
             zona_peligro: false,
             ultimo: None,
             penultimo: None,
+            ofertas: OfertasDia::Ninguna,
         }
     }
 }

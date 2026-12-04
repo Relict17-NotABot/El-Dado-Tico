@@ -237,6 +237,7 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
         zona_peligro: false,
         ultimo: None,
         penultimo: None,
+        ofertas: crate::tipos::OfertasDia::Ninguna,
     };
     let (s1, _) = registrar_progreso(&stats, &parcial, Efecto::InicioCadena(1, 1)).unwrap();
     assert_eq!((s1.dia_activo, s1.puntaje_activo), (8, 7));
