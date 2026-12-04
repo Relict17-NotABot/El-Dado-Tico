@@ -8,9 +8,9 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 
 ## Contrato en Testnet
 
-- **Dirección:** `CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG`
+- **Dirección:** `CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N`
 - **Desplegado:** 3 de diciembre de 2026 (hora de Costa Rica).
-- **Explorador:** <https://stellar.expert/explorer/testnet/contract/CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG>
+- **Explorador:** <https://stellar.expert/explorer/testnet/contract/CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N>
 - Detalles, pruebas de humo y TTL: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). Para redesplegar:
   `./scripts/desplegar.sh`.
 
@@ -62,7 +62,8 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 - Al cerrar el día:
   - si el día cerrado anterior fue **ayer**: `acumulado += puntaje_dia`;
   - si saltó algún día: `acumulado = puntaje_dia`;
-  - `mejor = max(mejor, acumulado)`; el top 10 se ordena por `mejor`.
+  - `mejor = max(mejor, acumulado)`; el top 10 se ordena por `mejor`. Un jugador entra al top al
+    cerrar su primer día (también con 0) y vuelve a subir cuando mejora su marca.
 - **Cierre perezoso**: si el jugador dejó un día sin terminar, ese día se cierra con el puntaje
   que tenía en el primer `lanzar` de un día nuevo. `ver_jugador` ya lo muestra cerrado (solo
   lectura). El cierre es **idempotente**: un día ya cerrado (por ejemplo, por tres 6) no se

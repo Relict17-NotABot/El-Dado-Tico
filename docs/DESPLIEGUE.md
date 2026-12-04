@@ -4,17 +4,34 @@ Registro del despliegue de la Fase 6. Este archivo no contiene claves: las ident
 (`deployer`, `jugador1`, `jugador2`) viven en la configuración del Stellar CLI, fuera del repo,
 y aquí solo aparecen sus direcciones públicas.
 
-## Redespliegue del 2026-12-03 (Fase 7): regla del 1 con puntos en riesgo
+## Redespliegue del 2026-12-03 (Fase 7, segundo): el top admite jugadores con 0
+
+Cualquier jugador que cierra su día entra al top aunque tenga `mejor = 0` (antes solo entraba
+cuando `mejor` subía). Incluye también la regla del 1 con puntos en riesgo (sección siguiente).
+Contrato nuevo, top vacío. Este es el contrato que usa el frontend.
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-03, ~22:52 hora de Costa Rica |
+| Contrato | `CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N` (alias del CLI: `dado_tico`) |
+| Hash del wasm | `9d253a7ea19c2ee88a16684301cd57ff04336f732806fd9cba6c37896af1ea8d` (19.310 bytes) |
+| TTL | Instancia hasta el ledger 9.177.261 y wasm hasta 9.177.262 (`./scripts/desplegar.sh`) |
+| Explorador | <https://stellar.expert/explorer/testnet/contract/CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N> |
+
+Prueba de humo: día completo de `jugador1`: 6 → 6, 3 → 9, 3 (par de impares −9) → 0, 4 → 4 y un
+1 en el quinto tiro (`Uno(4)`, se pierden ya) → **0**, `fin_dia`. `ver_top` →
+`[{jugador1, mejor: 0}]`: entra con 0.
+
+## Redespliegue del 2026-12-03 (Fase 7, primero): regla del 1 con puntos en riesgo
 
 Al probar el frontend se pidió cambiar la regla del 1: ahora deja los puntos en riesgo y solo se
 pierden si el siguiente tiro no es 6 (ver el README). Es un contrato nuevo, con dirección nueva
-y el top vacío. El contrato anterior (`CDAMYMTV…GRU4`) sigue en Testnet, pero el frontend ya no
-lo usa.
+y el top vacío. Quedó reemplazado por el segundo redespliegue (arriba); sigue en Testnet sin uso.
 
 | Dato | Valor |
 |---|---|
 | Fecha | 2026-12-03, ~22:55 hora de Costa Rica |
-| Contrato | `CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG` (alias del CLI: `dado_tico`) |
+| Contrato | `CBNND7AZBAYRE4FVP57CKDAB45MMR4T76RVTMQRYO2EY5VGR7IYBLYFG` |
 | Hash del wasm | `a3e984e0700f587bf690686e2ca04f9a5bb6a428987b5c774407d3bef245bf26` (19.120 bytes) |
 | Transacción de despliegue | [`ddcfe1e6…c79d`](https://stellar.expert/explorer/testnet/tx/ddcfe1e6f5f422419cba4fb4cac53b0bce9329e588d449707754c2a371abc79d) |
 | TTL | Instancia hasta el ledger 9.177.206 y wasm hasta 9.177.207 (`./scripts/desplegar.sh`) |
@@ -28,7 +45,7 @@ Prueba de humo: `ver_top` → `[]`; `lanzar` de `jugador2` sacó un 1 (`Uno(0)`,
 |---|---|
 | Red | Stellar Testnet (`Test SDF Network ; September 2015`, protocolo 30) |
 | Fecha | 2026-12-03, 19:2x hora de Costa Rica (2026-12-04 01:2x UTC) |
-| Contrato | `CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4` (alias del CLI: `dado_tico`) |
+| Contrato | `CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4` |
 | Hash del wasm | `208efde912714a66de37c9e1934503ebdab15123dbdd979b5dd5c8cb8c852863` |
 | Tamaño del wasm | 18.182 bytes optimizado (20.068 sin optimizar) |
 | Transacción de despliegue | [`66aa5cca…7bdc`](https://stellar.expert/explorer/testnet/tx/66aa5cca904133f8a6d0fd15c9b75e6cc8c7732343d9dcd8857296ea82af7bdc) |
