@@ -55,6 +55,11 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
     if valor == 1 {
         return Ok(regla_uno(&base));
     }
+    // 3. Jackpot: 6 justo después de un 1 (zona de peligro del estado previo).
+    if valor == 6 && estado.zona_peligro {
+        return regla_jackpot(&base);
+    }
+    // 4. Escalerita: reservado para la Fase 4.
     // 5. Pares/impares.
     regla_cadena(&base, valor)
 }
@@ -105,6 +110,16 @@ fn regla_uno(base: &EstadoDia) -> (EstadoDia, Efecto) {
         ..base.clone()
     };
     (nuevo, Efecto::Uno(base.puntaje_dia))
+}
+
+/// Regla 3: jackpot. Suma `JACKPOT` y el 6 no empieza cadena.
+fn regla_jackpot(base: &EstadoDia) -> Result<(EstadoDia, Efecto), ErrorDado> {
+    let nuevo = EstadoDia {
+        puntaje_dia: sumar_puntaje(base.puntaje_dia, JACKPOT)?,
+        cadena: Cadena::Vacia,
+        ..base.clone()
+    };
+    Ok((nuevo, Efecto::Jackpot(JACKPOT)))
 }
 
 /// Regla 5 aplicada sobre el estado ya pasado por el paso común.

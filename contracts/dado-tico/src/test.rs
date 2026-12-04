@@ -700,3 +700,13 @@ fn sale_uno_borra_el_puntaje_y_la_cadena_sin_perder_intentos() {
     assert_eq!(estado.intentos, 3);
     assert!(!estado.cerrado);
 }
+
+#[test]
+fn jackpot_suma_50_y_no_deja_cadena() {
+    let (estado, efectos) = forzar(&[1, 6]);
+    assert_eq!(estado.puntaje_dia, 50);
+    assert_eq!(efectos[1], Efecto::Jackpot(50));
+    assert_eq!(estado.cadena, Cadena::Vacia);
+    assert!(!estado.zona_peligro);
+    assert_eq!(estado.seises_seguidos, 1);
+}
