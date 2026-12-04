@@ -126,4 +126,11 @@ describe("sellos", () => {
     expect(selloDe({ tag: "ParImpares", values: [3, 5, -15n] }).tono).toBe("mal");
     expect(selloDe({ tag: "InicioCadena", values: [4, 4n] }).tono).toBe("neutro");
   });
+
+  it("con cadena impar avisa que otro impar resta, no lo recomienda", () => {
+    const impar = selloDe({ tag: "InicioCadena", values: [3, 3n] }).detalle;
+    expect(impar).toMatch(/resta/);
+    expect(impar).not.toMatch(/busca/);
+    expect(selloDe({ tag: "InicioCadena", values: [4, 4n] }).detalle).toMatch(/suma/);
+  });
 });
