@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import type { EstadoDia } from "./contrato";
+import {
+  carasPermitidas,
+  codigoError,
+  cuentaRegresiva,
+  describirFallo,
+  diaDe,
+  faseDe,
+  listaBloqueo,
+  ofertasDe,
+  proximaMedianoche,
+  selloDe,
+} from "./logica";
+
+// Mismo instante que las pruebas del contrato: MEDIODIA_CR = 1_796_320_800 s.
+const MEDIODIA_CR = 1_796_320_800_000;
+
+function estado(parcial: Partial<EstadoDia> = {}): EstadoDia {
+  return {
+    dia: 20790,
+    intentos: 0,
+    puntaje_dia: 0n,
+    cerrado: false,
+    cadena: { tag: "Vacia", values: undefined },
+    seises_seguidos: 0,
+    zona_peligro: false,
+    ultimo: undefined,
+    penultimo: undefined,
+    ofertas: { tag: "Ninguna", values: undefined },
+    ...parcial,
+  };
+}
+
+describe("día de Costa Rica", () => {
+  it("coincide con (timestamp − 6 h) / 86400 del contrato", () => {
+    const s = MEDIODIA_CR / 1000;
+    expect(diaDe(MEDIODIA_CR)).toBe(Math.floor((s - 21_600) / 86_400));
+  });
+
+  it("cambia justo a la medianoche de Costa Rica (06:00 UTC)", () => {
+    const medianoche = Date.UTC(2026, 11, 4, 6, 0, 0);
+    expect(diaDe(medianoche - 1000)).toBe(diaDe(medianoche) - 1);
+    // 23:59 UTC del 3 de diciembre sigue siendo el 3 en Costa Rica (17:59).
+    expect(diaDe(Date.UTC(2026, 11, 3, 23, 59))).toBe(diaDe(Date.UTC(2026, 11, 3, 6, 0)));
+  });
+
+  it("la próxima medianoche es el inicio del día siguiente", () => {
+    const m = proximaMedianoche(MEDIODIA_CR);
+    expect(m - MEDIODIA_CR).toBe(12 * 3_600_000);
+    expect(diaDe(m)).toBe(diaDe(MEDIODIA_CR) + 1);
+    expect(diaDe(m - 1)).toBe(diaDe(MEDIODIA_CR));
+  });
+
+  it("cuenta regresiva en hh:mm:ss y nunca negativa", () => {
+    expect(cuentaRegresiva(0, 3_723_000)).toBe("01:02:03");
+    expect(cuentaRegresiva(5000, 1000)).toBe("00:00:00");
+  });
+});
+
+describe("errores del contrato", () => {
+  it("lee el código de Error(Contract, #N)", () => {
+    expect(codigoError("HostError: Error(Contract, #1)\nEvent log...")).toBe(1);
+    expect(codigoError("Error(Contract, #8)")).toBe(8);
+  });
+
+  it("acepta el nombre que devuelven los bindings", () => {
+    expect(codigoError("SinIntentos")).toBe(1);
+    expect(codigoError("BloqueoNoDisponible")).toBe(7);
+  });
+
+  it("clasifica firma rechazada, red y contrato", () => {
+    expect(describirFallo("User declined access").tipo).toBe("rechazada");
+    expect(describirFallo("TypeError: Failed to fetch").tipo).toBe("red");
+    const f = describirFallo("Error(Contract, #2)");
+    expect(f.tipo).toBe("contrato");
+    expect(f.mensaje).toMatch(/tres 6/);
+  });
+
+  it("tiene mensaje para los 8 errores de ErrorDado", () => {
+    for (let i = 1; i <= 8; i++) expect(describirFallo(`Error(Contract, #${i})`).mensaje).not.toMatch(/rechazó/);
+  });
+});
+
+describe("bloqueos", () => {
+  it("sin elección se manda una lista vacía", () => {
+    expect(listaBloqueo(null)).toEqual([]);
+    expect(listaBloqueo({ oferta: "C", caras: [2, 5] })).toEqual([2, 5]);
+  });
+
+  it("tacha las caras bloqueadas", () => {
+    expect(carasPermitidas([])).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(carasPermitidas([1, 6])).toEqual([2, 3, 4, 5]);
+  });
+
+  it("lee las ofertas del estado", () => {
+    expect(ofertasDe(null)).toBeNull();
+    expect(ofertasDe(estado())).toBeNull();
+    const o = { a: 2, b: 4, par: [6, 1] as const };
+    expect(ofertasDe(estado({ ofertas: { tag: "Disponibles", values: [o] } }))).toEqual(o);
+  });
+});
+
+describe("fases del día", () => {
+  it("recorre nuevo → medio → último → terminado", () => {
+    expect(faseDe(null)).toBe("nuevo");
+    expect(faseDe(estado())).toBe("nuevo");
+    expect(faseDe(estado({ intentos: 1 }))).toBe("medio");
+    expect(faseDe(estado({ intentos: 3 }))).toBe("medio");
+    expect(faseDe(estado({ intentos: 4 }))).toBe("ultimo");
+    expect(faseDe(estado({ intentos: 5, cerrado: true }))).toBe("terminado");
+  });
+
+  it("tres seises cierran el día antes del quinto tiro", () => {
+    expect(faseDe(estado({ intentos: 3, cerrado: true }))).toBe("terminado");
+  });
+});
+
+describe("sellos", () => {
+  it("combos buenos, megas y pérdidas", () => {
+    expect(selloDe({ tag: "ParPares", values: [2, 4, 8n] }).tono).toBe("combo");
+    expect(selloDe({ tag: "Jackpot", values: [50n] }).tono).toBe("mega");
+    expect(selloDe({ tag: "Escalerita", values: [60n] }).detalle).toContain("60");
+    expect(selloDe({ tag: "Uno", values: [23n] }).detalle).toContain("23");
+    expect(selloDe({ tag: "TresSeises", values: [10n, 37n] }).tono).toBe("mal");
+    expect(selloDe({ tag: "ParImpares", values: [3, 5, -15n] }).tono).toBe("mal");
+    expect(selloDe({ tag: "InicioCadena", values: [4, 4n] }).tono).toBe("neutro");
+  });
+});
