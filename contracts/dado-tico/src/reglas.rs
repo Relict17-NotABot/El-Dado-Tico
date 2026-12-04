@@ -11,6 +11,8 @@ use crate::tipos::{Cadena, Efecto, EstadoDia, ResultadoTiro, Stats, TiroPendient
 pub const INTENTOS_POR_DIA: u32 = 5;
 /// Puntos del jackpot (un 6 justo después de un 1).
 pub const JACKPOT: i64 = 50;
+/// Seises seguidos que hacen perder el día.
+pub const SEISES_PARA_PERDER: u32 = 3;
 /// Un día tiene 86.400 segundos; ~17.280 ledgers (5 s/ledger).
 pub const SEGUNDOS_POR_DIA: u64 = 86_400;
 /// Costa Rica es UTC-6: restamos 6 h para que el día cambie a medianoche local.
@@ -25,8 +27,12 @@ pub fn dia_de_timestamp(timestamp: u64) -> Result<u32, ErrorDado> {
 
 /// Comprueba que el jugador todavía puede tirar hoy.
 pub fn validar_intento(estado: &EstadoDia) -> Result<(), ErrorDado> {
-    // Primero el límite de intentos: el sexto tiro siempre es `SinIntentos`.
-    // `DiaTerminado` queda para días cerrados antes de tiempo (tres 6).
+    // Un día perdido por tres 6 siempre responde `DiaTerminado`, aunque haya
+    // ocurrido en el quinto tiro.
+    if estado.cerrado && estado.seises_seguidos >= SEISES_PARA_PERDER {
+        return Err(ErrorDado::DiaTerminado);
+    }
+    // Si no, el sexto tiro es `SinIntentos`.
     if estado.intentos >= INTENTOS_POR_DIA {
         return Err(ErrorDado::SinIntentos);
     }
@@ -51,6 +57,10 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
 
     let base = paso_comun(estado, valor)?;
 
+    // 1. Tres 6 seguidos.
+    if base.seises_seguidos >= SEISES_PARA_PERDER {
+        return Ok(regla_tres_seises(&base));
+    }
     // 2. Sale 1.
     if valor == 1 {
         return Ok(regla_uno(&base));
@@ -97,6 +107,19 @@ fn sumar_puntaje(puntaje: i64, puntos: i64) -> Result<i64, ErrorDado> {
         .checked_add(puntos)
         .ok_or(ErrorDado::Desbordamiento)?
         .max(0))
+}
+
+/// Regla 1: tres 6 seguidos. El puntaje del día pasa a 0 y el día termina
+/// de inmediato (se pierden los intentos restantes). La racha perdida la
+/// completa `registrar_progreso`, que conoce las stats.
+fn regla_tres_seises(base: &EstadoDia) -> (EstadoDia, Efecto) {
+    let nuevo = EstadoDia {
+        puntaje_dia: 0,
+        cadena: Cadena::Vacia,
+        cerrado: true,
+        ..base.clone()
+    };
+    (nuevo, Efecto::TresSeises(base.puntaje_dia, 0))
 }
 
 /// Regla 2: sale 1. El puntaje del día vuelve a 0, la cadena se limpia y
@@ -189,18 +212,30 @@ pub fn resultado(estado: &EstadoDia, valor: u32, efecto: Efecto) -> ResultadoTir
     }
 }
 
-/// Cierra un día: suma la racha si fue consecutivo, si no la reinicia;
-/// actualiza el mejor y limpia el día activo.
-pub fn cerrar_dia(stats: &Stats, puntaje_dia: i64, dia: u32) -> Result<Stats, ErrorDado> {
-    let puntaje = puntaje_dia.max(0);
-    let consecutivo = stats.ultimo_dia != 0
+/// `true` si `dia` es el siguiente al último día cerrado.
+fn es_consecutivo(stats: &Stats, dia: u32) -> Result<bool, ErrorDado> {
+    Ok(stats.ultimo_dia != 0
         && dia
             == stats
                 .ultimo_dia
                 .checked_add(1)
-                .ok_or(ErrorDado::DiaFueraDeRango)?;
+                .ok_or(ErrorDado::DiaFueraDeRango)?)
+}
 
-    let acumulado = if consecutivo {
+/// `true` si `dia` ya fue cerrado: el cierre es idempotente.
+fn ya_cerrado(stats: &Stats, dia: u32) -> bool {
+    stats.ultimo_dia != 0 && dia <= stats.ultimo_dia
+}
+
+/// Cierra un día: suma la racha si fue consecutivo, si no la reinicia;
+/// actualiza el mejor y limpia el día activo. Un día ya cerrado no se
+/// vuelve a contar.
+pub fn cerrar_dia(stats: &Stats, puntaje_dia: i64, dia: u32) -> Result<Stats, ErrorDado> {
+    if ya_cerrado(stats, dia) {
+        return Ok(stats.clone());
+    }
+    let puntaje = puntaje_dia.max(0);
+    let acumulado = if es_consecutivo(stats, dia)? {
         stats.acumulado.saturating_add(puntaje)
     } else {
         puntaje
@@ -215,6 +250,28 @@ pub fn cerrar_dia(stats: &Stats, puntaje_dia: i64, dia: u32) -> Result<Stats, Er
     })
 }
 
+/// Cierre por tres 6: la racha queda en 0 y `mejor` no se toca. El día
+/// cuenta como jugado (`ultimo_dia = dia`), así que mañana sigue la racha
+/// desde 0. Devuelve también la racha perdida.
+pub fn cerrar_dia_perdido(stats: &Stats, dia: u32) -> Result<(Stats, i64), ErrorDado> {
+    if ya_cerrado(stats, dia) {
+        return Ok((stats.clone(), 0));
+    }
+    let racha_perdida = if es_consecutivo(stats, dia)? {
+        stats.acumulado
+    } else {
+        0
+    };
+    let cerradas = Stats {
+        acumulado: 0,
+        mejor: stats.mejor,
+        ultimo_dia: dia,
+        dia_activo: 0,
+        puntaje_activo: 0,
+    };
+    Ok((cerradas, racha_perdida))
+}
+
 /// Cierre perezoso: si quedó un día anterior a `hoy` sin terminar, se cierra
 /// con el puntaje que tenía. Si no hay nada pendiente, devuelve las mismas stats.
 pub fn cerrar_pendiente(stats: &Stats, hoy: u32) -> Result<Stats, ErrorDado> {
@@ -225,16 +282,25 @@ pub fn cerrar_pendiente(stats: &Stats, hoy: u32) -> Result<Stats, ErrorDado> {
     }
 }
 
-/// Refleja en las stats un tiro ya aplicado: cierra el día si terminó o
-/// lo deja marcado como activo con su puntaje parcial.
-pub fn registrar_progreso(stats: &Stats, estado: &EstadoDia) -> Result<Stats, ErrorDado> {
-    if estado.cerrado {
-        cerrar_dia(stats, estado.puntaje_dia, estado.dia)
-    } else {
-        Ok(Stats {
-            dia_activo: estado.dia,
-            puntaje_activo: estado.puntaje_dia,
-            ..stats.clone()
-        })
+/// Refleja en las stats un tiro ya aplicado: cierra el día si terminó (con
+/// racha perdida si fue por tres 6) o lo deja activo con su puntaje parcial.
+/// Devuelve el efecto completo (`TresSeises` lleva la racha perdida).
+pub fn registrar_progreso(
+    stats: &Stats,
+    estado: &EstadoDia,
+    efecto: Efecto,
+) -> Result<(Stats, Efecto), ErrorDado> {
+    if let Efecto::TresSeises(puntaje_perdido, _) = efecto {
+        let (cerradas, racha_perdida) = cerrar_dia_perdido(stats, estado.dia)?;
+        return Ok((cerradas, Efecto::TresSeises(puntaje_perdido, racha_perdida)));
     }
+    if estado.cerrado {
+        return Ok((cerrar_dia(stats, estado.puntaje_dia, estado.dia)?, efecto));
+    }
+    let activas = Stats {
+        dia_activo: estado.dia,
+        puntaje_activo: estado.puntaje_dia,
+        ..stats.clone()
+    };
+    Ok((activas, efecto))
 }

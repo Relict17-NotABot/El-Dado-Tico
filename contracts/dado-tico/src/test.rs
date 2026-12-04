@@ -235,7 +235,7 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
         seises_seguidos: 0,
         zona_peligro: false,
     };
-    let s1 = registrar_progreso(&stats, &parcial).unwrap();
+    let (s1, _) = registrar_progreso(&stats, &parcial, Efecto::InicioCadena(1, 1)).unwrap();
     assert_eq!((s1.dia_activo, s1.puntaje_activo), (8, 7));
 
     let final_dia = EstadoDia {
@@ -244,7 +244,7 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
         cerrado: true,
         ..parcial
     };
-    let s2 = registrar_progreso(&s1, &final_dia).unwrap();
+    let (s2, _) = registrar_progreso(&s1, &final_dia, Efecto::InicioCadena(1, 1)).unwrap();
     assert_eq!((s2.acumulado, s2.mejor, s2.ultimo_dia), (20, 20, 8));
     assert_eq!((s2.dia_activo, s2.puntaje_activo), (0, 0));
 }
@@ -709,4 +709,47 @@ fn jackpot_suma_50_y_no_deja_cadena() {
     assert_eq!(estado.cadena, Cadena::Vacia);
     assert!(!estado.zona_peligro);
     assert_eq!(estado.seises_seguidos, 1);
+}
+
+#[test]
+fn tres_seises_pierden_el_dia_y_la_racha_pero_no_el_mejor() {
+    let (estado, efectos) = forzar(&[6, 6, 6]);
+    assert_eq!(estado.puntaje_dia, 0);
+    assert!(estado.cerrado);
+    assert_eq!(efectos[2], Efecto::TresSeises(42, 0));
+    assert_eq!(aplicar_tiro(&estado, 2), Err(ErrorDado::DiaTerminado));
+
+    let stats = Stats {
+        acumulado: 30,
+        mejor: 100,
+        ultimo_dia: 0,
+        dia_activo: 0,
+        puntaje_activo: 0,
+    };
+    // Mismo estado pero en el día 10, con el día 9 ya cerrado (racha viva).
+    let estado = EstadoDia { dia: 10, ..estado };
+    let ayer = Stats {
+        ultimo_dia: 9,
+        ..stats.clone()
+    };
+    let (cerradas, efecto) = registrar_progreso(&ayer, &estado, efectos[2].clone()).unwrap();
+    assert_eq!(efecto, Efecto::TresSeises(42, 30));
+    assert_eq!((cerradas.acumulado, cerradas.mejor), (0, 100));
+    assert_eq!(cerradas.ultimo_dia, estado.dia);
+    assert_eq!(cerradas.dia_activo, 0);
+
+    // Cerrar dos veces el mismo día no cambia nada.
+    assert_eq!(cerrar_dia(&cerradas, 99, estado.dia).unwrap(), cerradas);
+    assert_eq!(
+        crate::reglas::cerrar_dia_perdido(&cerradas, estado.dia).unwrap(),
+        (cerradas.clone(), 0)
+    );
+}
+
+#[test]
+fn tres_seises_en_el_quinto_tiro_tambien_dan_dia_terminado() {
+    let (estado, efectos) = forzar(&[2, 3, 6, 6, 6]);
+    assert!(matches!(efectos[4], Efecto::TresSeises(_, _)));
+    assert_eq!(estado.intentos, 5);
+    assert_eq!(aplicar_tiro(&estado, 4), Err(ErrorDado::DiaTerminado));
 }

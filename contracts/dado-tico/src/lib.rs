@@ -37,7 +37,8 @@ impl DadoTicoContract {
 
         almacenamiento::guardar_estado(&env, &jugador, &nuevo);
         // Al quinto tiro se cierra el día (racha y mejor); si no, se guarda el parcial.
-        let stats = reglas::registrar_progreso(&stats, &nuevo)?;
+        // Con tres 6 el día se cierra aquí mismo con la racha en 0.
+        let (stats, efecto) = reglas::registrar_progreso(&stats, &nuevo, efecto)?;
         almacenamiento::guardar_stats(&env, &jugador, &stats);
         // El top solo se reescribe cuando el jugador mejora su marca.
         if stats.mejor > previas.mejor {
