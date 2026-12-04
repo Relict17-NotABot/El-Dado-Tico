@@ -68,6 +68,18 @@ fn aplicar_reglas(
     base: &EstadoDia,
     valor: u32,
 ) -> Result<(EstadoDia, Efecto), ErrorDado> {
+    // Puntos en riesgo: si el tiro anterior fue un 1 y este no es un 6, se
+    // pierden antes de evaluar el tiro (que luego sigue las reglas normales).
+    let sin_riesgo;
+    let base = if previo.zona_peligro && valor != 6 {
+        sin_riesgo = EstadoDia {
+            puntaje_dia: 0,
+            ..base.clone()
+        };
+        &sin_riesgo
+    } else {
+        base
+    };
     // 1. Tres 6 seguidos.
     if base.seises_seguidos >= SEISES_PARA_PERDER {
         return Ok(regla_tres_seises(base));
@@ -157,14 +169,15 @@ fn regla_tres_seises(base: &EstadoDia) -> (EstadoDia, Efecto) {
     (nuevo, Efecto::TresSeises(base.puntaje_dia, 0))
 }
 
-/// Regla 2: sale 1. El puntaje del día vuelve a 0, la cadena se limpia y
-/// se activa la zona de peligro. Consume el intento, pero no se pierden los
-/// restantes.
+/// Regla 2: sale 1. Los puntos del día quedan EN RIESGO (no se tocan todavía):
+/// si el siguiente tiro es 6 hay jackpot y se conservan; si no, se pierden.
+/// Si el 1 es el último tiro del día no hay forma de salvarlos: se pierden ya.
+/// `Efecto::Uno(puntos)` informa los puntos en riesgo (o perdidos al cierre).
 fn regla_uno(base: &EstadoDia) -> (EstadoDia, Efecto) {
     let nuevo = EstadoDia {
-        puntaje_dia: 0,
+        puntaje_dia: if base.cerrado { 0 } else { base.puntaje_dia },
         cadena: Cadena::Vacia,
-        zona_peligro: true,
+        zona_peligro: !base.cerrado,
         ..base.clone()
     };
     (nuevo, Efecto::Uno(base.puntaje_dia))
@@ -378,7 +391,13 @@ pub fn registrar_progreso(
     }
     let activas = Stats {
         dia_activo: estado.dia,
-        puntaje_activo: estado.puntaje_dia,
+        // Con puntos en riesgo (zona de peligro) el día solo tiene asegurado 0:
+        // si el jugador no vuelve a tirar, el cierre perezoso los da por perdidos.
+        puntaje_activo: if estado.zona_peligro {
+            0
+        } else {
+            estado.puntaje_dia
+        },
         ..stats.clone()
     };
     Ok((activas, efecto))
