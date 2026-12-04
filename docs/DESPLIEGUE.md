@@ -4,11 +4,41 @@ Registro del despliegue de la Fase 6. Este archivo no contiene claves: las ident
 (`deployer`, `jugador1`, `jugador2`) viven en la configuración del Stellar CLI, fuera del repo,
 y aquí solo aparecen sus direcciones públicas.
 
+## Redespliegue del 2026-12-04 (Fase 7, tercero): nombre visible
+
+Añade `poner_nombre(jugador, nombre)` y `ver_nombres(jugadores)`, la clave persistente
+`Nombre(Address)` y el error `NombreInvalido = 9`. Mantiene las reglas del 1 y del top con 0.
+Contrato nuevo, top vacío. **Este es el contrato que usa el frontend.**
+
+| Dato | Valor |
+|---|---|
+| Fecha | 2026-12-04, ~00:25 hora de Costa Rica |
+| Contrato | `CAEVOKICGLABDM7QADZPNU7354WBWFUFXIONJIPRB3GSEDTKWX53YTJD` (alias del CLI: `dado_tico`) |
+| Hash del wasm | `ac40d27c038376219a514b795e282dcf314f267ae2221c3b978e2c2bc26ff537` (22.096 bytes) |
+| TTL | Instancia hasta el ledger 9.178.385 y wasm hasta 9.178.386 (`./scripts/desplegar.sh`) |
+| Explorador | <https://stellar.expert/explorer/testnet/contract/CAEVOKICGLABDM7QADZPNU7354WBWFUFXIONJIPRB3GSEDTKWX53YTJD> |
+
+Prueba de humo: `poner_nombre(jugador2, "Jugador Dos")` → `null`; `" mal"` →
+`Error(Contract, #9)`; `ver_nombres([jugador2, jugador1])` → `["Jugador Dos", ""]`. Desde el
+frontend (código real de `web/src/api.ts`, firmando con el CLI) se guardó el nombre de `jugador1`
+y se jugaron los días completos de `jugador1` (cerró con 56 tras un 1 → 6 de jackpot) y `jugador2`
+(1 en el quinto tiro → 0). `ver_top` → `[{jugador1, 56}, {jugador2, 0}]`.
+
+### Recursos: margen antes de firmar
+
+Con este contrato apareció un fallo que ya existía: algunos tiros terminaban `FAILED` en la red con
+`resource_limit_exceeded` ("operation byte-write resources exceeds amount specified", 888 bytes
+escritos contra 828 reservados). El dado sale de `env.prng()`, así que el número de la simulación
+no es el de la ejecución real, y otro camino de reglas escribe más bytes (o toca el `Top`). El
+SDK no trae `returnValue` para una transacción fallida y terminaba en "Cannot read properties of
+undefined (reading 'switch')". El frontend ahora sube instrucciones (×1,5) y bytes de escritura
+(+3.000), incluye siempre la clave `Top` en el footprint y firma esa transacción ajustada.
+
 ## Redespliegue del 2026-12-03 (Fase 7, segundo): el top admite jugadores con 0
 
 Cualquier jugador que cierra su día entra al top aunque tenga `mejor = 0` (antes solo entraba
 cuando `mejor` subía). Incluye también la regla del 1 con puntos en riesgo (sección siguiente).
-Contrato nuevo, top vacío. Este es el contrato que usa el frontend.
+Contrato nuevo, top vacío. Ya no lo usa el frontend.
 
 | Dato | Valor |
 |---|---|

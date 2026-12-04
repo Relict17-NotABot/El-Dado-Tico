@@ -7,12 +7,12 @@ jugar desde el navegador con la wallet Varial (antes Freighter).
 | | |
 |---|---|
 | 🎲 **Jugar** | <https://relict17-notabot.github.io/El-Dado-Tico/> |
-| 📜 **Contrato** | `CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N` |
-| 🔎 **Explorador** | <https://stellar.expert/explorer/testnet/contract/CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N> |
+| 📜 **Contrato** | `CAEVOKICGLABDM7QADZPNU7354WBWFUFXIONJIPRB3GSEDTKWX53YTJD` |
+| 🔎 **Explorador** | <https://stellar.expert/explorer/testnet/contract/CAEVOKICGLABDM7QADZPNU7354WBWFUFXIONJIPRB3GSEDTKWX53YTJD> |
 | 🌐 **Red** | Stellar Testnet (`Test SDF Network ; September 2015`) |
 | 📦 **Código** | <https://github.com/Relict17-NotABot/El-Dado-Tico> |
 
-Desplegado el 3 de diciembre de 2026 (hora de Costa Rica). Detalles del despliegue, pruebas de
+Desplegado el 4 de diciembre de 2026 (hora de Costa Rica). Detalles del despliegue, pruebas de
 humo y TTL en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
 
 ## Cómo jugar
@@ -24,6 +24,8 @@ humo y TTL en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
    **Pedir fondos de prueba** (Friendbot; el XLM de prueba no vale nada).
 4. Lanza el dado. Cada tiro es una transacción que firmas en la wallet; el valor y el efecto salen
    solo del resultado confirmado por el contrato.
+5. Opcional: en **Tu nombre** elige cómo apareces en el top (hasta 24 bytes; se guarda en el
+   contrato y cuesta una firma). Sin nombre se muestra tu dirección abreviada.
 
 ### Reglas en corto
 
@@ -48,14 +50,19 @@ pintada costarricense).
 - **Contrato**: bindings TypeScript generados con `stellar contract bindings typescript` contra el
   contrato desplegado (`web/src/contrato/`). Lecturas por simulación (sin firma); `lanzar` se
   simula, lo firma la wallet y se espera la confirmación ("Firma en tu wallet", "Enviando",
-  "Confirmando"). Tras cada tiro se refrescan estado y top en segundo plano; el top también cada 30 s.
-- **Errores**: los 8 códigos de `ErrorDado` tienen mensaje en español; firma rechazada y red caída
+  "Confirmando"). Antes de firmar se reserva **margen de recursos** (más instrucciones y bytes de
+  escritura, y la clave `Top` en el footprint): el dado sale de `env.prng()` y la ejecución real
+  no coincide con la simulación, así que con los recursos justos la red rechazaba algunos tiros
+  (`resource_limit_exceeded`). Tras cada tiro se refrescan estado y top en segundo plano; el top también cada 30 s.
+- **Errores**: los 9 códigos de `ErrorDado` tienen mensaje en español; firma rechazada y red caída
   se distinguen y no consumen el tiro.
 - **Dopamina**: dado 3D en CSS que aterriza en la cara confirmada, rueda que gira, sellos de combo
   que caen como estampa, contador que sube, confeti y sacudida en los combos grandes, **modo
   peligro** en rojo con sirena tras un 1, pantalla de fin de día con puesto en el top y cuenta
   regresiva a la medianoche de Costa Rica, y sonidos sintetizados con Web Audio (botón 🔊 para
-  silenciar).
+  silenciar). La **escalerita** y el **jackpot** traen lluvia de monedas ₡ desde arriba.
+- **Nombres**: el top muestra el nombre que cada jugador eligió (`ver_nombres`), escapado antes de
+  pintarlo en la página.
 - **Configuración pública** en `web/.env.production` (`VITE_CONTRACT_ID`, `VITE_RPC_URL`,
   `VITE_NETWORK_PASSPHRASE`). No hay claves en el repo ni en el código.
 - **Publicación**: GitHub Actions (`.github/workflows/pages.yml`) prueba, compila y publica en
@@ -63,11 +70,11 @@ pintada costarricense).
 
 ## Pruebas
 
-- **Contrato**: 61 pruebas (`cargo test`): tablas por fase, la exhaustiva de las 7.776 secuencias de
+- **Contrato**: 67 pruebas (`cargo test`): tablas por fase, la exhaustiva de las 7.776 secuencias de
   5 tiros, 22 conjuntos de bloqueo, 360 sorteos de ofertas e integración (TTL, top, racha, cierre
-  perezoso, tres seises, bloqueos, autorización).
-- **Frontend**: 22 pruebas Vitest de la lógica pura (día de Costa Rica, cuenta regresiva, mapa de
-  errores, bloqueos, fases del día, sellos, puntos en riesgo, modo peligro, aviso de día incompleto).
+  perezoso, tres seises, bloqueos, autorización, nombres).
+- **Frontend**: 28 pruebas Vitest de la lógica pura (día de Costa Rica, cuenta regresiva, mapa de
+  errores, bloqueos, fases del día, sellos, puntos en riesgo, modo peligro, aviso de día incompleto, lluvia de monedas, nombres y escape de HTML).
 - **Testnet**: pruebas de humo de cada despliegue en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md),
   incluida una transacción sin la firma del jugador que el contrato rechaza en `require_auth`.
 
@@ -156,6 +163,8 @@ sigue siendo 179.
 | `ver_estado(jugador)` | `EstadoDia` | Intentos, puntaje, cadena, historial y ofertas del día actual. |
 | `ver_jugador(jugador)` | `Stats` | Acumulado, mejor, último día cerrado y día activo. |
 | `ver_top()` | `Vec<EntradaTop>` | Top 10 por `mejor`, de mayor a menor. |
+| `poner_nombre(jugador, nombre: String)` | `()` | Requiere la firma del jugador. Guarda su nombre visible: 1 a 24 bytes UTF-8, sin caracteres de control ni espacios al inicio o al final. |
+| `ver_nombres(jugadores: Vec<Address>)` | `Vec<String>` | Nombres de hasta 10 jugadores, en el mismo orden; `""` para quien no eligió uno. |
 
 Evento por cada tiro: `TiroEvento` (`#[contractevent]`), tópicos `("dado_tico", "tiro", jugador)`
 y datos `dia, valor, puntaje_dia, intentos, fin_dia, efecto, bloqueados, ofertas`.
@@ -186,7 +195,8 @@ a un `Option<TiroPendiente>`: se usa un enum porque `soroban-sdk` 30 no genera l
 pruebas (`testutils`) para un `Option<struct propio>` dentro de un `#[contracttype]`.
 
 Errores propios (`#[contracterror]`): `SinIntentos`, `DiaTerminado`, `TiroFueraDeRango`,
-`DiaFueraDeRango`, `Desbordamiento`, `EstadoInvalido`, `BloqueoNoDisponible`, `BloqueoInvalido`.
+`DiaFueraDeRango`, `Desbordamiento`, `EstadoInvalido`, `BloqueoNoDisponible`, `BloqueoInvalido`,
+`NombreInvalido`.
 
 ## Almacenamiento y TTL
 
@@ -199,11 +209,12 @@ Un día ≈ **17.280 ledgers** (5 s por ledger). Todas las extensiones usan
 | `temporary` | `Dia(Address, u32 dia)` → `EstadoDia` | ~2 días, renovado en cada tiro | Es estado de corta vida y barato. La clave **incluye el número de día**: el reinicio diario nunca depende de que algo expire. Se extiende a 2 días para que no expire a mitad de día (si expirara, el jugador recuperaría intentos). |
 | `persistent` | `Jugador(Address)` → `Stats` | ~30 días, renovado en cada escritura | Racha, mejor y el día activo con su puntaje parcial. Guardar `puntaje_activo` aquí permite el cierre perezoso aunque la entrada `temporary` ya haya expirado. |
 | `persistent` | `Top` → `Vec<EntradaTop>` | ~30 días, renovado en cada escritura | Ranking acotado a **10 entradas** con inserción ordenada; nunca se guarda a todos los jugadores. Se reescribe cuando un jugador cierra su primer día o mejora su `mejor`. |
+| `persistent` | `Nombre(Address)` → `String` | ~30 días, renovado al guardarlo y en cada tiro | Nombre visible del jugador (máximo 24 bytes). |
 | `instance` | `Version` → `u32` | ~30 días, renovado en cada escritura persistente | Constantes del contrato; mantiene viva la instancia (y su código) mientras haya actividad. |
 
 ## Seguridad
 
-- `jugador.require_auth()` es la primera línea de `lanzar`.
+- `jugador.require_auth()` es la primera línea de `lanzar` y de `poner_nombre`.
 - Sin `unwrap`/`expect`/`panic!` en el contrato: todos los fallos son `ErrorDado`.
 - Aritmética checked/saturating y `overflow-checks = true` en el perfil `release`.
 - Sin administrador y sin estructuras sin límite (top máximo 10; estado diario por clave).
@@ -266,13 +277,15 @@ stellar contract bindings typescript --contract-id dado_tico --network testnet -
 
 ## Cambios de reglas durante la Fase 7
 
-Al probar el frontend se ajustaron dos reglas del contrato (con dos redespliegues el 3 de diciembre):
+Al probar el frontend se ajustó el contrato tres veces (redespliegues del 3 y 4 de diciembre):
 
 1. **El 1 deja los puntos en riesgo** en vez de borrarlos al instante; solo un 6 en el tiro
    siguiente los salva (con jackpot).
 2. **El top admite jugadores con 0** al cerrar su día.
+3. **Nombre visible**: `poner_nombre` y `ver_nombres` para mostrar un nombre en vez de la dirección.
 
-Los contratos anteriores siguen en Testnet sin uso; el frontend solo usa el actual.
+Los contratos anteriores siguen en Testnet sin uso; el frontend solo usa el actual. Cada
+redespliegue empieza con el top vacío.
 
 ## Recomendaciones
 
