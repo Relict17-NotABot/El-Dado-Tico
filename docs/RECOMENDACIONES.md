@@ -6,10 +6,10 @@ aplican como modificaciones.
 | # | Recomendación | Estado |
 |---|---|---|
 | 1 | Dar visibilidad en el top a los días sin terminar | Aplicada en la Fase 7 (opción A) |
-| 2 | Decidir qué hacer con `ErrorDado::EstadoInvalido` | Pendiente |
+| 2 | Decidir qué hacer con `ErrorDado::EstadoInvalido` | Pendiente (mejora futura) |
 | 3 | Que el efecto del 1 (Fase 3) informe los puntos perdidos | Aplicada en la Fase 3 |
-| 4 | Documentar el desempate del top | Pendiente |
-| 5 | Exponer la versión del contrato con `version()` | Pendiente |
+| 4 | Documentar el desempate del top | Aplicada en la Fase 8 (README) |
+| 5 | Exponer la versión del contrato con `version()` | Pendiente (mejora futura) |
 
 ## 1. El top tarda en enterarse de un día sin terminar
 
