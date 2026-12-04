@@ -6,6 +6,14 @@ Estado actual: **Fase 5** — bloqueos de caras (Fase 5), escalerita ascendente,
 los tres seises (Fases 3 y 4), encima de las cadenas de pares e impares (Fase 2) y la base de la Fase 1 (límite de 5 intentos por día, cierre de día normal y
 perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 
+## Contrato en Testnet
+
+- **Dirección:** `CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4`
+- **Desplegado:** 3 de diciembre de 2026 (hora de Costa Rica).
+- **Explorador:** <https://stellar.expert/explorer/testnet/contract/CDAMYMTVC6BJZS6BMJVWUF5CQIERCDTLMLXSMVPFXW3S6QJTVPVXGRU4>
+- Detalles, pruebas de humo y TTL: [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md). Para redesplegar:
+  `./scripts/desplegar.sh`.
+
 ## Reglas (Fases 1 a 5)
 
 - Cada jugador (`Address`) tiene **5 intentos por día**.
