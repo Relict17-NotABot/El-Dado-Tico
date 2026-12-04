@@ -69,6 +69,26 @@ quinto intento. Por diseño, el top solo se actualiza cuando `mejor` sube, así 
 **Red.** Hubo dos respuestas vacías pasajeras del RPC durante las pruebas; se reintentó con
 espera y ningún intento se consumió dos veces.
 
+## TTL del contrato desplegado
+
+Extensión hecha el 2026-12-03, 19:32 hora de Costa Rica (2026-12-04 01:32 UTC), pagada por
+`deployer`. El máximo de Testnet es `max_entry_ttl` = 3.110.400 ledgers (consultado con
+`stellar network settings`); se pidieron 3.110.000 para no pasarse (~180 días a 5 s por ledger).
+
+| Entrada | Comando | Vive hasta el ledger |
+|---|---|---|
+| Instancia del contrato | `stellar contract extend --id dado_tico --ledgers-to-extend 3110000 --durability persistent --source-account deployer --network testnet` | 9.174.859 ([tx](https://stellar.expert/explorer/testnet/tx/b357dccb442cc6ed9f0e300199427ca353ceda43ca2d6cc090bfd8c340d1bc3f)) |
+| Código wasm | `stellar contract extend --wasm-hash 208efde9…2863 --ledgers-to-extend 3110000 --durability persistent --source-account deployer --network testnet` | 9.174.860 ([tx](https://stellar.expert/explorer/testnet/tx/f9e76aabd5ae3183305f0495e1e4055572c09571ed6a631ceb10b6773b5cd516)) |
+
+Esto cubre **solo el contrato en sí** (instancia y código). Los datos del juego manejan su propio
+TTL desde el contrato:
+
+- `temporary` (`Dia(jugador, dia)`): se extiende a ~2 días en cada tiro.
+- `persistent` (`Jugador(jugador)` y `Top`): se extiende a ~30 días en cada escritura, sin pasar
+  de `max_ttl()`.
+- La instancia también se renueva a ~30 días en cada escritura persistente, así que mientras
+  haya partidas no depende solo de esta extensión manual.
+
 ## Si Testnet se reinicia
 
 Testnet se reinicia cada cierto tiempo y borra los contratos. Si el contrato desaparece:
