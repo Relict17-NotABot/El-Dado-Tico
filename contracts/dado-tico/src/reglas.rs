@@ -164,6 +164,27 @@ fn regla_uno(base: &EstadoDia) -> (EstadoDia, Efecto) {
     (nuevo, Efecto::Uno(base.puntaje_dia))
 }
 
+/// Regla 4: escalerita ascendente. Si `penultimo`, `ultimo` y `valor` son
+/// `n, n+1, n+2`, devuelve `Efecto::Escalerita(n·(n+1)·(n+2))`.
+/// Descendentes (6,5,4) o con saltos (2,4,6) no cuentan.
+pub fn regla_escalerita(
+    penultimo: Option<u32>,
+    ultimo: Option<u32>,
+    valor: u32,
+) -> Result<Option<Efecto>, ErrorDado> {
+    let (Some(n), Some(m)) = (penultimo, ultimo) else {
+        return Ok(None);
+    };
+    if n.checked_add(1) != Some(m) || m.checked_add(1) != Some(valor) {
+        return Ok(None);
+    }
+    let producto = i64::from(n)
+        .checked_mul(i64::from(m))
+        .and_then(|p| p.checked_mul(i64::from(valor)))
+        .ok_or(ErrorDado::Desbordamiento)?;
+    Ok(Some(Efecto::Escalerita(producto)))
+}
+
 /// Regla 3: jackpot. Suma `JACKPOT` y el 6 no empieza cadena.
 fn regla_jackpot(base: &EstadoDia) -> Result<(EstadoDia, Efecto), ErrorDado> {
     let nuevo = EstadoDia {

@@ -942,3 +942,26 @@ fn historial_se_desplaza_en_cada_tiro_incluidos_el_1_y_el_jackpot() {
     assert_eq!(efectos[2], Efecto::Jackpot(50));
     assert_eq!((estado.penultimo, estado.ultimo), (Some(1), Some(6)));
 }
+
+#[test]
+fn regla_escalerita_solo_detecta_ascendentes_consecutivas() {
+    use crate::reglas::regla_escalerita;
+    assert_eq!(
+        regla_escalerita(Some(2), Some(3), 4),
+        Ok(Some(Efecto::Escalerita(24)))
+    );
+    assert_eq!(
+        regla_escalerita(Some(1), Some(2), 3),
+        Ok(Some(Efecto::Escalerita(6)))
+    );
+    assert_eq!(
+        regla_escalerita(Some(4), Some(5), 6),
+        Ok(Some(Efecto::Escalerita(120)))
+    );
+    // Descendente, con saltos, repetidos o sin historial completo: no.
+    assert_eq!(regla_escalerita(Some(6), Some(5), 4), Ok(None));
+    assert_eq!(regla_escalerita(Some(2), Some(4), 6), Ok(None));
+    assert_eq!(regla_escalerita(Some(3), Some(3), 3), Ok(None));
+    assert_eq!(regla_escalerita(None, Some(3), 4), Ok(None));
+    assert_eq!(regla_escalerita(None, None, 4), Ok(None));
+}
