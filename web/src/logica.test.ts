@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EstadoDia } from "./contrato";
 import {
   avisoDiaIncompleto,
+  enPeligro,
   carasPermitidas,
   codigoError,
   cuentaRegresiva,
@@ -169,5 +170,19 @@ describe("día incompleto (recomendación 1, opción A)", () => {
     const ultimo = avisoDiaIncompleto(estado({ intentos: 4 }));
     expect(ultimo).toMatch(/queda 1 tiro/);
     expect(ultimo).toMatch(/vuelvas a jugar/);
+  });
+});
+
+describe("modo peligro tras un 1", () => {
+  it("el sello del 1 es de peligro mientras hay tiro para salvarlo", () => {
+    expect(selloDe({ tag: "Uno", values: [20n] }).tono).toBe("peligro");
+    expect(selloDe({ tag: "Uno", values: [20n] }, true).tono).toBe("mal");
+  });
+
+  it("la página está en peligro solo con zona activa y día abierto", () => {
+    expect(enPeligro(null)).toBe(false);
+    expect(enPeligro(estado({ intentos: 2 }))).toBe(false);
+    expect(enPeligro(estado({ intentos: 2, zona_peligro: true }))).toBe(true);
+    expect(enPeligro(estado({ intentos: 5, zona_peligro: true, cerrado: true }))).toBe(false);
   });
 });
