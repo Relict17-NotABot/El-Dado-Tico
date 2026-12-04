@@ -753,3 +753,33 @@ fn tres_seises_en_el_quinto_tiro_tambien_dan_dia_terminado() {
     assert_eq!(estado.intentos, 5);
     assert_eq!(aplicar_tiro(&estado, 4), Err(ErrorDado::DiaTerminado));
 }
+
+#[test]
+fn tabla_de_secuencias_de_la_fase_3() {
+    // (tiros, puntaje final, día terminado)
+    let casos: [(&[u32], i64, bool); 11] = [
+        (&[1], 0, false),
+        (&[4, 4, 1], 0, false),       // el 1 borra los 20 puntos
+        (&[1, 6], 50, false),         // jackpot
+        (&[1, 6, 4], 54, false),      // el 6 del jackpot no deja cadena
+        (&[1, 1, 6], 50, false),      // el segundo 1 mantiene la zona
+        (&[1, 3, 6], 9, false),       // el 3 consumió la zona: sin jackpot
+        (&[6, 1, 6], 50, false),      // el 1 cortó la racha de seises
+        (&[6, 6, 4, 6, 6], 76, true), // nunca tres 6 seguidos; cierra por 5 tiros
+        (&[6, 6, 6], 0, true),        // tres 6 ganan al par de pares
+        (&[1, 6, 6, 6], 0, true),     // el 6 del jackpot cuenta
+        (&[4, 4, 4, 4, 1], 0, true),  // un 1 en el quinto tiro: cierre normal
+    ];
+    for (tiros, esperado, terminado) in casos {
+        let (estado, _) = forzar(tiros);
+        assert_eq!(estado.puntaje_dia, esperado, "{tiros:?}");
+        assert_eq!(estado.cerrado, terminado, "{tiros:?}");
+    }
+    // Tras tres 6 no se puede seguir tirando ese día.
+    let (estado, _) = forzar(&[1, 6, 6, 6]);
+    assert_eq!(aplicar_tiro(&estado, 3), Err(ErrorDado::DiaTerminado));
+    // El 1 en el quinto tiro deja la zona activa, pero el día ya cerró.
+    let (estado, efectos) = forzar(&[4, 4, 4, 4, 1]);
+    assert_eq!(efectos[4], Efecto::Uno(40));
+    assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::SinIntentos));
+}
