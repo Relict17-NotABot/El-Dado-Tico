@@ -115,13 +115,17 @@ export type Sello = {
 
 const n = (x: bigint | number) => Number(x);
 
+/** Qué pasa con el siguiente tiro si hay una cadena abierta. */
+export function pistaCadena(par: boolean): string {
+  return par ? "Cadena par: otro par multiplica y suma" : "Ojo, cadena impar: otro impar multiplica y resta";
+}
+
 /** Sello y texto para un efecto. */
 export function selloDe(efecto: Efecto): Sello {
   switch (efecto.tag) {
     case "InicioCadena": {
       const [valor, puntos] = efecto.values;
-      const tipo = valor % 2 === 0 ? "par" : "impar";
-      return { titulo: `+${n(puntos)}`, detalle: `Abre cadena ${tipo}: busca otro ${tipo}`, tono: "neutro" };
+      return { titulo: `+${n(puntos)}`, detalle: pistaCadena(valor % 2 === 0), tono: "neutro" };
     }
     case "ParPares": {
       const [a, b, puntos] = efecto.values;

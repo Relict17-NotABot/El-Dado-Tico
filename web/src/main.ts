@@ -16,6 +16,7 @@ import {
   faseDe,
   listaBloqueo,
   ofertasDe,
+  pistaCadena,
   proximaMedianoche,
   selloDe,
   type Eleccion,
@@ -316,7 +317,7 @@ function renderMarcador(): void {
   const puntos = Array.from({ length: INTENTOS_POR_DIA }, (_, i) => `<span class="punto ${i < intentos ? "usado" : ""}"></span>`).join("");
   const cadena = e?.cadena.tag === "Pendiente" ? e.cadena.values[0] : null;
   const pistas: string[] = [];
-  if (cadena) pistas.push(`Cadena ${cadena.par ? "par" : "impar"} abierta con ${cadena.valor}`);
+  if (cadena) pistas.push(`${pistaCadena(cadena.par)} (abrió con ${cadena.valor})`);
   if (e?.zona_peligro) pistas.push("¡Zona jackpot! Un 6 ahora da +50");
   if ((e?.seises_seguidos ?? 0) === 2) pistas.push("Cuidado: dos 6 seguidos");
   el.innerHTML = `
