@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { EstadoDia } from "./contrato";
 import {
   avisoDiaIncompleto,
+  escaparHTML,
+  nombreVisible,
+  validarNombre,
   enPeligro,
   carasPermitidas,
   codigoError,
@@ -198,5 +201,32 @@ describe("fiesta de monedas", () => {
     expect(selloDe({ tag: "Escalerita", values: [120n] }).fiesta).toBe("escalerita");
     expect(selloDe({ tag: "Jackpot", values: [50n] }).fiesta).toBe("jackpot");
     expect(selloDe({ tag: "ParPares", values: [2, 4, 8n] }).fiesta).toBeUndefined();
+  });
+});
+
+describe("nombres", () => {
+  it("valida igual que el contrato (1 a 24 bytes, sin espacios en los bordes)", () => {
+    expect(validarNombre("Elías")).toBeNull();
+    expect(validarNombre("x".repeat(24))).toBeNull();
+    expect(validarNombre("")).toMatch(/Escribe/);
+    expect(validarNombre("x".repeat(25))).toMatch(/largo/);
+    // 13 "ñ" son 26 bytes aunque sean 13 caracteres.
+    expect(validarNombre("ñ".repeat(13))).toMatch(/largo/);
+    expect(validarNombre(" Tico")).toMatch(/espacios/);
+    expect(validarNombre("a\nb")).toMatch(/no permitidos/);
+  });
+
+  it("escapa HTML: un nombre no puede inyectar código", () => {
+    expect(escaparHTML('<img src=x onerror="alert(1)">')).toBe("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+  });
+
+  it("muestra el nombre o la dirección abreviada", () => {
+    const g = "GD2EDV7RHQ2QSKE22VVXFZUZOU7RLFP7XGELRZ2A2MFJYRS6Z4UNRMW3";
+    expect(nombreVisible(g, { [g]: "Jugador Dos" })).toBe("Jugador Dos");
+    expect(nombreVisible(g, {})).toBe("GD2E…RMW3");
+  });
+
+  it("reconoce el error NombreInvalido del contrato", () => {
+    expect(describirFallo("El nombre no es válido: vacío, de más de 24 bytes…").mensaje).toMatch(/nombre no vale/);
   });
 });

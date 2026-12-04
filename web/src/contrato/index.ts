@@ -34,7 +34,7 @@ if (typeof window !== "undefined") {
 export const networks = {
   testnet: {
     networkPassphrase: "Test SDF Network ; September 2015",
-    contractId: "CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N",
+    contractId: "CAEVOKICGLABDM7QADZPNU7354WBWFUFXIONJIPRB3GSEDTKWX53YTJD",
   }
 } as const
 
@@ -240,7 +240,12 @@ export const ErrorDado = {
    * La elección de bloqueo no corresponde a las ofertas (combina ofertas,
    * números no ofrecidos, duplicados, más de 2 o fuera de 1..=6).
    */
-  8: {message:"BloqueoInvalido"}
+  8: {message:"BloqueoInvalido"},
+  /**
+   * El nombre no es válido: vacío, de más de 24 bytes, con caracteres de
+   * control, con espacios al inicio o al final, o que no es UTF-8.
+   */
+  9: {message:"NombreInvalido"}
 }
 
 export interface Client {
@@ -272,6 +277,20 @@ export interface Client {
    */
   ver_jugador: ({jugador}: {jugador: string}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Stats>>>
 
+  /**
+   * Construct and simulate a ver_nombres transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Nombres de hasta 10 jugadores, en el mismo orden (texto vacío si no
+   * eligió nombre). Pensado para mostrar el top con nombres.
+   */
+  ver_nombres: ({jugadores}: {jugadores: Array<string>}, options?: MethodOptions) => Promise<AssembledTransaction<Array<string>>>
+
+  /**
+   * Construct and simulate a poner_nombre transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Pone (o cambia) el nombre visible del jugador. Requiere su firma.
+   * 1 a 24 bytes UTF-8, sin caracteres de control ni espacios en los bordes.
+   */
+  poner_nombre: ({jugador, nombre}: {jugador: string, nombre: string}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
+
 }
 export class Client extends ContractClient {
   static async deploy<T = Client>(
@@ -294,6 +313,8 @@ export class Client extends ContractClient {
         "AAAAAAAAAClUb3AgMTAgb3JkZW5hZG8gZGUgbWF5b3IgYSBtZW5vciBgbWVqb3JgLgAAAAAAAAd2ZXJfdG9wAAAAAAAAAAABAAAD6gAAB9AAAAAKRW50cmFkYVRvcAAA",
         "AAAAAAAAAElFc3RhZG8gZGVsIGTDrWEgYWN0dWFsIGRlbCBqdWdhZG9yICh2YWPDrW8gc2kgdG9kYXbDrWEgbm8gaGEgdGlyYWRvIGhveSkuAAAAAAAACnZlcl9lc3RhZG8AAAAAAAEAAAAAAAAAB2p1Z2Fkb3IAAAAAEwAAAAEAAAPpAAAH0AAAAAlFc3RhZG9EaWEAAAAAAAfQAAAACUVycm9yRGFkbwAAAA==",
         "AAAAAAAAAItFc3RhZMOtc3RpY2FzIGRlbCBqdWdhZG9yLiBTaSB0aWVuZSB1biBkw61hIGFudGVyaW9yIHNpbiB0ZXJtaW5hciwgc2UKbXVlc3RyYSB5YSBjZXJyYWRvIChzaW4gZXNjcmliaXI6IGVsIGNpZXJyZSByZWFsIG9jdXJyZSBlbiBgbGFuemFyYCkuAAAAAAt2ZXJfanVnYWRvcgAAAAABAAAAAAAAAAdqdWdhZG9yAAAAABMAAAABAAAD6QAAB9AAAAAFU3RhdHMAAAAAAAfQAAAACUVycm9yRGFkbwAAAA==",
+        "AAAAAAAAAH5Ob21icmVzIGRlIGhhc3RhIDEwIGp1Z2Fkb3JlcywgZW4gZWwgbWlzbW8gb3JkZW4gKHRleHRvIHZhY8OtbyBzaSBubwplbGlnacOzIG5vbWJyZSkuIFBlbnNhZG8gcGFyYSBtb3N0cmFyIGVsIHRvcCBjb24gbm9tYnJlcy4AAAAAAAt2ZXJfbm9tYnJlcwAAAAABAAAAAAAAAAlqdWdhZG9yZXMAAAAAAAPqAAAAEwAAAAEAAAPqAAAAEA==",
+        "AAAAAAAAAIpQb25lIChvIGNhbWJpYSkgZWwgbm9tYnJlIHZpc2libGUgZGVsIGp1Z2Fkb3IuIFJlcXVpZXJlIHN1IGZpcm1hLgoxIGEgMjQgYnl0ZXMgVVRGLTgsIHNpbiBjYXJhY3RlcmVzIGRlIGNvbnRyb2wgbmkgZXNwYWNpb3MgZW4gbG9zIGJvcmRlcy4AAAAAAAxwb25lcl9ub21icmUAAAACAAAAAAAAAAdqdWdhZG9yAAAAABMAAAAAAAAABm5vbWJyZQAAAAAAEAAAAAEAAAPpAAAAAgAAB9AAAAAJRXJyb3JEYWRvAAAA",
         "AAAAAAAAAEJHdWFyZGEgbGEgdmVyc2nDs24gZW4gYWxtYWNlbmFtaWVudG8gZGUgaW5zdGFuY2lhIHkgbGUgYXNpZ25hIFRUTC4AAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAAAAAAAAA=",
         "AAAAAQAAAClFc3RhZMOtc3RpY2FzIHBlcnNpc3RlbnRlcyBkZSB1biBqdWdhZG9yLgAAAAAAAAAAAAAFU3RhdHMAAAAAAAAFAAAAOlJhY2hhIGFjdW11bGFkYSAoc2UgcmVpbmljaWEgc2kgZWwganVnYWRvciBzYWx0YSB1biBkw61hKS4AAAAAAAlhY3VtdWxhZG8AAAAAAAAHAAAASETDrWEgY29uIHVuIGVzdGFkbyBzaW4gY2VycmFyICgwID0gbmluZ3VubykuIFBlcm1pdGUgZWwgY2llcnJlIHBlcmV6b3NvLgAAAApkaWFfYWN0aXZvAAAAAAAEAAAALU1lam9yIGFjdW11bGFkbyBoaXN0w7NyaWNvOyBvcmRlbmEgZWwgdG9wIDEwLgAAAAAAAAVtZWpvcgAAAAAAAAcAAACUUHVudGFqZSBkZWwgZMOtYSBhY3Rpdm8uIFNlIGd1YXJkYSBhcXXDrSAocGVyc2lzdGVudGUpIHBhcmEgcXVlIGVsIGNpZXJyZQpwZXJlem9zbyBmdW5jaW9uZSBhdW5xdWUgbGEgZW50cmFkYSBgdGVtcG9yYXJ5YCBkZWwgZMOtYSB5YSBoYXlhIGV4cGlyYWRvLgAAAA5wdW50YWplX2FjdGl2bwAAAAAABwAAACPDmmx0aW1vIGTDrWEgY2VycmFkbyAoMCA9IG5pbmd1bm8pLgAAAAAKdWx0aW1vX2RpYQAAAAAABA==",
         "AAAAAgAAAQFFcXVpdmFsZW50ZSBhIGBPcHRpb248VGlyb1BlbmRpZW50ZT5gLgoKYHNvcm9iYW4tc2RrYCAzMCBubyBnZW5lcmEgbGEgY29udmVyc2nDs24gWERSIChgdGVzdHV0aWxzYCkgZGUgdW4KYE9wdGlvbjxzdHJ1Y3QgcHJvcGlvPmAgZGVudHJvIGRlIHVuIGAjW2NvbnRyYWN0dHlwZV1gLCBhc8OtIHF1ZSBzZSB1c2EgdW4KZW51bSBjb24gZWwgbWlzbW8gc2lnbmlmaWNhZG8uIEVsIGZyb250ZW5kIGxvIHJlY2liZSBjb21vIHVuacOzbiBldGlxdWV0YWRhLgAAAAAAAAAAAAAGQ2FkZW5hAAAAAAACAAAAAAAAADNObyBoYXkgdGlybyBwZW5kaWVudGU6IGVsIHNpZ3VpZW50ZSBlbXBpZXphIGNhZGVuYS4AAAAABVZhY2lhAAAAAAAAAQAAADFIYXkgdW4gdGlybyBlc3BlcmFuZG8gcGFyZWphIGRlIGxhIG1pc21hIHBhcmlkYWQuAAAAAAAACVBlbmRpZW50ZQAAAAAAAAEAAAfQAAAADVRpcm9QZW5kaWVudGUAAAA=",
@@ -305,7 +326,7 @@ export class Client extends ContractClient {
         "AAAABQAAAEpFdmVudG8gcHVibGljYWRvIGVuIGNhZGEgdGlyby4gVMOzcGljb3M6IGAoImRhZG9fdGljbyIsICJ0aXJvIiwganVnYWRvcilgLgAAAAAAAAAAAApUaXJvRXZlbnRvAAAAAAACAAAACWRhZG9fdGljbwAAAAAAAAR0aXJvAAAACQAAAAAAAAAHanVnYWRvcgAAAAATAAAAAQAAAAAAAAADZGlhAAAAAAQAAAAAAAAAAAAAAAV2YWxvcgAAAAAAAAQAAAAAAAAAAAAAAAtwdW50YWplX2RpYQAAAAAHAAAAAAAAAAAAAAAIaW50ZW50b3MAAAAEAAAAAAAAAAAAAAAHZmluX2RpYQAAAAABAAAAAAAAAAAAAAAGZWZlY3RvAAAAAAfQAAAABkVmZWN0bwAAAAAAAAAAAAAAAAAKYmxvcXVlYWRvcwAAAAAD6gAAAAQAAAAAAAAAAAAAAAdvZmVydGFzAAAAB9AAAAAKT2ZlcnRhc0RpYQAAAAAAAAAAAAI=",
         "AAAAAQAAADhSZXN1bHRhZG8gZGV2dWVsdG8gcG9yIGBsYW56YXJgIHkgcHVibGljYWRvIGNvbW8gZXZlbnRvLgAAAAAAAAANUmVzdWx0YWRvVGlybwAAAAAAAAgAAAA+Q2FyYXMgYmxvcXVlYWRhcyBlbiBlc3RlIHRpcm8gKHZhY8OtbyBzaSBubyBzZSBibG9xdWXDsyBuYWRhKS4AAAAAAApibG9xdWVhZG9zAAAAAAPqAAAABAAAAAAAAAADZGlhAAAAAAQAAAAAAAAABmVmZWN0bwAAAAAH0AAAAAZFZmVjdG8AAAAAAAAAAAAHZmluX2RpYQAAAAABAAAAAAAAAAhpbnRlbnRvcwAAAAQAAABKT2ZlcnRhcyBkZSBibG9xdWVvIHBhcmEgZWwgc2lndWllbnRlIHRpcm8gKGBOaW5ndW5hYCBzaSBlbCBkw61hIHRlcm1pbsOzKS4AAAAAAAdvZmVydGFzAAAAB9AAAAAKT2ZlcnRhc0RpYQAAAAAAAAAAAAtwdW50YWplX2RpYQAAAAAHAAAAAAAAAAV2YWxvcgAAAAAAAAQ=",
         "AAAAAQAAAC5UaXJvIHBlbmRpZW50ZSBkZSB1bmEgY2FkZW5hIGRlIHBhcmVzL2ltcGFyZXMuAAAAAAAAAAAADVRpcm9QZW5kaWVudGUAAAAAAAACAAAAGmB0cnVlYCBzaSBlbCB2YWxvciBlcyBwYXIuAAAAAAADcGFyAAAAAAEAAAAXVmFsb3IgZGVsIHRpcm8gKDEuLj02KS4AAAAABXZhbG9yAAAAAAAABA==",
-        "AAAABAAAAAAAAAAAAAAACUVycm9yRGFkbwAAAAAAAAgAAAArRWwganVnYWRvciB5YSB1c8OzIHN1cyA1IGludGVudG9zIGRlbCBkw61hLgAAAAALU2luSW50ZW50b3MAAAAAAQAAADVFbCBkw61hIHRlcm1pbsOzIGFudGVzIGRlIHRpZW1wbyBwb3IgdHJlcyA2IHNlZ3VpZG9zLgAAAAAAAAxEaWFUZXJtaW5hZG8AAAACAAAAJ0VsIHZhbG9yIGRlbCBkYWRvIGVzdMOhIGZ1ZXJhIGRlIDEuLj02LgAAAAAQVGlyb0Z1ZXJhRGVSYW5nbwAAAAMAAAAhRWwgZMOtYSBjYWxjdWxhZG8gbm8gY2FiZSBlbiB1MzIuAAAAAAAAD0RpYUZ1ZXJhRGVSYW5nbwAAAAAEAAAAHkxhIHN1bWEvcHVudGFqZSBkZXNib3Jkw7MgaTY0LgAAAAAADkRlc2JvcmRhbWllbnRvAAAAAAAFAAAASEVzdGFkbyBpbnRlcm5vIGluY29uc2lzdGVudGUgKHBvciBlamVtcGxvLCB1biBkw61hIGNlcnJhZG8gbWFsIG1hcmNhZG8pLgAAAA5Fc3RhZG9JbnZhbGlkbwAAAAAABgAAAExTZSBwaWRpw7MgYmxvcXVlYXIgc2luIG9mZXJ0YXMgdmlnZW50ZXMgKGludGVudG8gMSwgZMOtYSBudWV2byBvIHRlcm1pbmFkbykuAAAAE0Jsb3F1ZW9Ob0Rpc3BvbmlibGUAAAAABwAAAIZMYSBlbGVjY2nDs24gZGUgYmxvcXVlbyBubyBjb3JyZXNwb25kZSBhIGxhcyBvZmVydGFzIChjb21iaW5hIG9mZXJ0YXMsCm7Dum1lcm9zIG5vIG9mcmVjaWRvcywgZHVwbGljYWRvcywgbcOhcyBkZSAyIG8gZnVlcmEgZGUgMS4uPTYpLgAAAAAAD0Jsb3F1ZW9JbnZhbGlkbwAAAAAI" ]),
+        "AAAABAAAAAAAAAAAAAAACUVycm9yRGFkbwAAAAAAAAkAAAArRWwganVnYWRvciB5YSB1c8OzIHN1cyA1IGludGVudG9zIGRlbCBkw61hLgAAAAALU2luSW50ZW50b3MAAAAAAQAAADVFbCBkw61hIHRlcm1pbsOzIGFudGVzIGRlIHRpZW1wbyBwb3IgdHJlcyA2IHNlZ3VpZG9zLgAAAAAAAAxEaWFUZXJtaW5hZG8AAAACAAAAJ0VsIHZhbG9yIGRlbCBkYWRvIGVzdMOhIGZ1ZXJhIGRlIDEuLj02LgAAAAAQVGlyb0Z1ZXJhRGVSYW5nbwAAAAMAAAAhRWwgZMOtYSBjYWxjdWxhZG8gbm8gY2FiZSBlbiB1MzIuAAAAAAAAD0RpYUZ1ZXJhRGVSYW5nbwAAAAAEAAAAHkxhIHN1bWEvcHVudGFqZSBkZXNib3Jkw7MgaTY0LgAAAAAADkRlc2JvcmRhbWllbnRvAAAAAAAFAAAASEVzdGFkbyBpbnRlcm5vIGluY29uc2lzdGVudGUgKHBvciBlamVtcGxvLCB1biBkw61hIGNlcnJhZG8gbWFsIG1hcmNhZG8pLgAAAA5Fc3RhZG9JbnZhbGlkbwAAAAAABgAAAExTZSBwaWRpw7MgYmxvcXVlYXIgc2luIG9mZXJ0YXMgdmlnZW50ZXMgKGludGVudG8gMSwgZMOtYSBudWV2byBvIHRlcm1pbmFkbykuAAAAE0Jsb3F1ZW9Ob0Rpc3BvbmlibGUAAAAABwAAAIZMYSBlbGVjY2nDs24gZGUgYmxvcXVlbyBubyBjb3JyZXNwb25kZSBhIGxhcyBvZmVydGFzIChjb21iaW5hIG9mZXJ0YXMsCm7Dum1lcm9zIG5vIG9mcmVjaWRvcywgZHVwbGljYWRvcywgbcOhcyBkZSAyIG8gZnVlcmEgZGUgMS4uPTYpLgAAAAAAD0Jsb3F1ZW9JbnZhbGlkbwAAAAAIAAAAhkVsIG5vbWJyZSBubyBlcyB2w6FsaWRvOiB2YWPDrW8sIGRlIG3DoXMgZGUgMjQgYnl0ZXMsIGNvbiBjYXJhY3RlcmVzIGRlCmNvbnRyb2wsIGNvbiBlc3BhY2lvcyBhbCBpbmljaW8gbyBhbCBmaW5hbCwgbyBxdWUgbm8gZXMgVVRGLTguAAAAAAAOTm9tYnJlSW52YWxpZG8AAAAAAAk=" ]),
       options
     )
   }
@@ -313,6 +334,8 @@ export class Client extends ContractClient {
     lanzar: this.txFromJSON<Result<ResultadoTiro>>,
         ver_top: this.txFromJSON<Array<EntradaTop>>,
         ver_estado: this.txFromJSON<Result<EstadoDia>>,
-        ver_jugador: this.txFromJSON<Result<Stats>>
+        ver_jugador: this.txFromJSON<Result<Stats>>,
+        ver_nombres: this.txFromJSON<Array<string>>,
+        poner_nombre: this.txFromJSON<Result<void>>
   }
 }

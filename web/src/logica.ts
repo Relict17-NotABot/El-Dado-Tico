@@ -36,6 +36,7 @@ export const MENSAJES_ERROR: Record<number, string> = {
   6: "El estado del día no es coherente. Recarga la página.",
   7: "Ese bloqueo no está disponible en este tiro. Lanza sin bloquear.",
   8: "Esa combinación no está entre las ofertas. Elige una oferta: A, B o el par.",
+  9: "Ese nombre no vale: usa de 1 a 24 caracteres, sin espacios al inicio ni al final.",
 };
 
 /** Nombre del error del contrato (`SinIntentos`…) → código. */
@@ -48,6 +49,7 @@ const CODIGOS: Record<string, number> = {
   EstadoInvalido: 6,
   BloqueoNoDisponible: 7,
   BloqueoInvalido: 8,
+  NombreInvalido: 9,
 };
 
 /**
@@ -63,6 +65,7 @@ const DOCS: [string, number][] = [
   ["Estado interno inconsistente", 6],
   ["Se pidió bloquear sin ofertas", 7],
   ["La elección de bloqueo no corresponde", 8],
+  ["El nombre no es válido", 9],
 ];
 
 /** Código del contrato a partir de `Error(Contract, #N)`, del nombre o del comentario del error. */
@@ -207,4 +210,32 @@ export function selloTrasRiesgo(sello: Sello, perdidos: number): Sello {
 /** Dirección abreviada: GABC…WXYZ. */
 export function corta(direccion: string): string {
   return direccion.length > 10 ? `${direccion.slice(0, 4)}…${direccion.slice(-4)}` : direccion;
+}
+
+// ---------- Nombres ----------
+
+export const MAX_NOMBRE_BYTES = 24;
+
+/**
+ * Valida el nombre igual que el contrato (`nombres::validar_nombre`): 1 a 24
+ * bytes UTF-8, sin caracteres de control ni espacios en los bordes.
+ * Devuelve el mensaje de error, o `null` si es válido.
+ */
+export function validarNombre(nombre: string): string | null {
+  const bytes = new TextEncoder().encode(nombre).length;
+  if (bytes === 0) return "Escribe un nombre.";
+  if (bytes > MAX_NOMBRE_BYTES) return `Muy largo: máximo ${MAX_NOMBRE_BYTES} bytes (las tildes y la ñ cuentan doble).`;
+  if (nombre.trim() !== nombre) return "Sin espacios al inicio ni al final.";
+  if (/\p{Cc}/u.test(nombre)) return "El nombre tiene caracteres no permitidos.";
+  return null;
+}
+
+/** Escapa texto para meterlo en HTML: los nombres los escribe cualquiera. */
+export function escaparHTML(texto: string): string {
+  return texto.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c);
+}
+
+/** Nombre a mostrar: el elegido o la dirección abreviada. */
+export function nombreVisible(direccion: string, nombres: Record<string, string>): string {
+  return nombres[direccion] || corta(direccion);
 }

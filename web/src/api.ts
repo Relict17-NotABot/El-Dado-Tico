@@ -89,31 +89,66 @@ export async function lanzar(
   }
   desenvolver(simulado);
 
-  // 2. Firma en la wallet.
+  return desenvolver(await firmarEnviarYEsperar(c, tx, "lanzar", alPaso));
+}
+
+/** Firma con la wallet, envía y espera la confirmación por hash. */
+async function firmarEnviarYEsperar(
+  c: Client,
+  tx: { sign: (o: { signTransaction: typeof firmar }) => Promise<void>; signed?: Parameters<typeof servidor.sendTransaction>[0] },
+  metodo: string,
+  alPaso: (paso: PasoEnvio) => void,
+) {
   alPaso("firma");
   await tx.sign({ signTransaction: firmar });
   const firmada = tx.signed;
   if (!firmada) throw new Error("La wallet no devolvió la transacción firmada.");
 
-  // 3. Envío.
   alPaso("enviando");
   const envio = await servidor.sendTransaction(firmada);
   if (envio.status === "ERROR" || envio.status === "TRY_AGAIN_LATER") {
-    throw new Error(`Testnet rechazó el envío (${envio.status}). Network: vuelve a lanzar.`);
+    throw new Error(`Testnet rechazó el envío (${envio.status}). Vuelve a intentarlo.`);
   }
 
-  // 4. Confirmación: se espera por hash hasta tener el resultado.
   alPaso("confirmando");
-  return desenvolver(await esperarResultado(c, envio.hash));
+  return esperarResultado(c, envio.hash, metodo);
 }
 
-async function esperarResultado(c: Client, hash: string) {
+/** Guarda el nombre visible del jugador en el contrato (requiere firma). */
+export async function ponerNombre(jugador: string, nombre: string, alPaso: (paso: PasoEnvio) => void): Promise<void> {
+  const c = cliente(jugador);
+  const tx = await c.poner_nombre({ jugador, nombre });
+  let simulado;
+  try {
+    simulado = tx.result;
+  } catch (e) {
+    const sim = tx.simulation;
+    if (sim && rpc.Api.isSimulationError(sim)) throw new ErrorContrato(sim.error);
+    throw e;
+  }
+  desenvolver(simulado);
+  desenvolver(await firmarEnviarYEsperar(c, tx, "poner_nombre", alPaso));
+}
+
+/** Nombres de hasta 10 jugadores (texto vacío si no eligieron). */
+export async function verNombres(jugadores: string[]): Promise<Record<string, string>> {
+  if (jugadores.length === 0) return {};
+  const tx = await cliente().ver_nombres({ jugadores: jugadores.slice(0, 10) });
+  const nombres: Record<string, string> = {};
+  tx.result.forEach((nombre, i) => {
+    const jugador = jugadores[i];
+    if (nombre && jugador) nombres[jugador] = nombre;
+  });
+  return nombres;
+}
+
+async function esperarResultado(c: Client, hash: string, metodo: string) {
   let confirmadaSinValor = 0;
   for (let intento = 0; intento < 40; intento++) {
     try {
       const r = await servidor.getTransaction(hash);
       if (r.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        if (r.returnValue) return c.spec.funcResToNative("lanzar", r.returnValue);
+        if (r.returnValue) return c.spec.funcResToNative(metodo, r.returnValue);
         // Confirmada pero el RPC aún no trae el valor: se reintenta un poco.
         if (++confirmadaSinValor >= 6) throw new TiroSinResultado();
       } else if (r.status === rpc.Api.GetTransactionStatus.FAILED) {

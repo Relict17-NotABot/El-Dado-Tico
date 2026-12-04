@@ -348,6 +348,23 @@ body.peligro .pista { background: var(--rojo); color: var(--hueso); animation: l
 @keyframes latido { 50% { transform: scale(1.04); } }
 body.peligro .boton-lanzar:not(:disabled) { background: var(--tinta); box-shadow: 5px 5px 0 var(--sol); animation: latido 0.9s ease-in-out infinite; }
 
+/* ---------- Nombre del jugador ---------- */
+
+.nombre { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.nombre-actual { margin: 0; font-weight: 700; }
+.nombre-actual span { font-weight: 400; opacity: 0.8; }
+.nombre-actual b { font-family: var(--titulo); font-weight: 400; font-size: 1.15rem; color: var(--rojo); }
+.form-nombre { display: grid; gap: 0.5rem; width: 100%; }
+.form-nombre label { font-weight: 700; }
+.fila-nombre { display: flex; gap: 0.5rem; }
+.fila-nombre input {
+  flex: 1; min-width: 0; font: 700 1rem var(--texto); color: var(--tinta);
+  border: var(--borde); border-radius: 12px; padding: 0.55rem 0.7rem; background: #fff;
+}
+.fila-nombre input:focus { outline: 3px solid var(--sol); outline-offset: 1px; }
+.fila-nombre .boton { padding: 0.5rem 0.9rem; font-size: 0.95rem; }
+.top-lista .quien.con-nombre { font-family: var(--texto); font-weight: 700; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* ---------- Lluvia de monedas (jackpot y escalerita) ---------- */
 
 .lluvia { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }

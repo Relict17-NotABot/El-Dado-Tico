@@ -4,10 +4,13 @@ import "@fontsource/dm-sans/700.css";
 import "./estilos.css";
 
 import type { EntradaTop, EstadoDia, ResultadoTiro, Stats } from "./contrato";
-import { TiroSinResultado, cuentaExiste, lanzar, pedirFondos, verEstado, verJugador, verTop, type PasoEnvio } from "./api";
+import { TiroSinResultado, cuentaExiste, lanzar, pedirFondos, ponerNombre, verEstado, verJugador, verNombres, verTop, type PasoEnvio } from "./api";
 import { CONFIG } from "./config";
 import {
   CARAS,
+  escaparHTML,
+  nombreVisible,
+  validarNombre,
   enPeligro,
   avisoDiaIncompleto,
   INTENTOS_POR_DIA,
@@ -44,6 +47,11 @@ const app = {
   ultimo: null as ResultadoTiro | null,
   /** Puntaje que se ve en pantalla (sube con animación). */
   puntajeVisible: 0,
+  /** Nombres visibles (dirección → nombre) del top y del jugador. */
+  nombres: {} as Record<string, string>,
+  editandoNombre: false,
+  guardandoNombre: null as PasoEnvio | "inicio" | null,
+  avisoNombre: null as string | null,
 };
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -78,6 +86,7 @@ document.querySelector("#app")!.innerHTML = `
 
     <aside class="lado">
       <section id="marcador" class="tarjeta marcador" hidden></section>
+      <section id="nombre" class="tarjeta nombre" hidden></section>
       <section class="tarjeta top">
         <h2>Top 10</h2>
         <ol id="top" class="top-lista"></ol>
@@ -118,6 +127,7 @@ $("#sonido").addEventListener("click", (e) => {
 // ---------- Render ----------
 
 function render(): void {
+  renderNombre();
   document.body.classList.toggle("peligro", app.pantalla === "juego" && enPeligro(app.estado));
   renderCuenta();
   renderPanel();
@@ -129,7 +139,7 @@ function renderCuenta(): void {
   const el = $("#cuenta");
   el.hidden = !app.direccion;
   if (app.direccion) {
-    el.textContent = corta(app.direccion);
+    el.textContent = nombreVisible(app.direccion, app.nombres);
     el.title = app.direccion;
   }
 }
@@ -356,7 +366,7 @@ function renderTop(): void {
       const yo = e.jugador === app.direccion;
       return `<li class="${yo ? "yo" : ""}">
         <span class="pos">${i + 1}</span>
-        <span class="quien" title="${e.jugador}">${yo ? "Tú" : corta(e.jugador)}</span>
+        <span class="quien ${app.nombres[e.jugador] ? "con-nombre" : ""}" title="${e.jugador}">${escaparHTML(nombreVisible(e.jugador, app.nombres))}${yo ? " (tú)" : ""}</span>
         <span class="pts">${Number(e.mejor)}</span>
       </li>`;
     })
@@ -385,10 +395,108 @@ async function refrescarTop(): Promise<void> {
   try {
     app.top = await verTop();
     renderTop();
+    void refrescarNombres();
     if (app.pantalla === "juego" && faseDe(app.estado) === "terminado" && !app.tirando) renderPanel();
   } catch {
     /* El top se reintenta en el siguiente ciclo. */
   }
+}
+
+/** Nombres del top y del jugador conectado (una sola simulación, máx. 10). */
+async function refrescarNombres(): Promise<void> {
+  const direcciones = app.top.map((e) => e.jugador);
+  if (app.direccion && !direcciones.includes(app.direccion)) {
+    direcciones.splice(Math.min(direcciones.length, 9), 1, app.direccion);
+  }
+  try {
+    app.nombres = await verNombres(direcciones);
+    renderTop();
+    renderCuenta();
+    renderNombre();
+  } catch {
+    /* Sin nombres se muestran las direcciones. */
+  }
+}
+
+// ---------- Nombre del jugador ----------
+
+function renderNombre(): void {
+  const el = $("#nombre");
+  el.hidden = app.pantalla !== "juego" || !app.direccion;
+  if (el.hidden || !app.direccion) return;
+  // No repintar mientras se escribe: se perdería el foco.
+  if (app.editandoNombre && !app.guardandoNombre && el.querySelector("input")) return;
+  const actual = app.nombres[app.direccion] ?? "";
+  if (app.editandoNombre) {
+    const pasos: Record<string, string> = {
+      inicio: "Preparando…",
+      firma: "Firma en tu wallet ✍️",
+      enviando: "Enviando…",
+      confirmando: "Confirmando…",
+    };
+    const ocupado = app.guardandoNombre !== null;
+    el.innerHTML = `
+      <form id="form-nombre" class="form-nombre">
+        <label for="input-nombre">Tu nombre en el top</label>
+        <div class="fila-nombre">
+          <input id="input-nombre" maxlength="24" autocomplete="nickname" value="${escaparHTML(actual)}" placeholder="Ej.: Tico Suertudo" ${ocupado ? "disabled" : ""} />
+          <button class="boton" type="submit" ${ocupado ? "disabled" : ""}>${ocupado ? pasos[app.guardandoNombre ?? "inicio"] : "Guardar"}</button>
+        </div>
+        ${app.avisoNombre ? `<p class="aviso aviso-error">${escaparHTML(app.avisoNombre)}</p>` : ""}
+        ${ocupado ? "" : `<button id="cancelar-nombre" class="enlace" type="button">Cancelar</button>`}
+      </form>`;
+    const input = $<HTMLInputElement>("#input-nombre");
+    if (!ocupado) input.focus();
+    $("#form-nombre").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      void alGuardarNombre(input.value.trim());
+    });
+    $("#cancelar-nombre")?.addEventListener("click", () => {
+      app.editandoNombre = false;
+      app.avisoNombre = null;
+      renderNombre();
+    });
+    return;
+  }
+  el.innerHTML = actual
+    ? `<p class="nombre-actual"><span>Juegas como</span> <b>${escaparHTML(actual)}</b></p><button id="editar-nombre" class="enlace" type="button">Cambiar nombre</button>`
+    : `<p class="nombre-actual">Ponte un nombre para que se vea en el top.</p><button id="editar-nombre" class="boton" type="button">Poner nombre</button>`;
+  $("#editar-nombre").addEventListener("click", () => {
+    app.editandoNombre = true;
+    renderNombre();
+  });
+}
+
+async function alGuardarNombre(nombre: string): Promise<void> {
+  if (!app.direccion) return;
+  const error = validarNombre(nombre);
+  if (error) {
+    app.avisoNombre = error;
+    // Forzar repintado del formulario con el aviso.
+    $("#nombre").innerHTML = "";
+    renderNombre();
+    return;
+  }
+  app.avisoNombre = null;
+  app.guardandoNombre = "inicio";
+  renderNombre();
+  try {
+    await ponerNombre(app.direccion, nombre, (paso) => {
+      app.guardandoNombre = paso;
+      renderNombre();
+    });
+    app.nombres = { ...app.nombres, [app.direccion]: nombre };
+    app.editandoNombre = false;
+    efectos.sonar("combo");
+  } catch (e) {
+    const fallo = describirFallo(String((e as Error)?.message ?? e));
+    app.avisoNombre = fallo.tipo === "rechazada" ? "Cancelaste la firma: el nombre no cambió." : fallo.mensaje;
+  }
+  app.guardandoNombre = null;
+  $("#nombre").innerHTML = "";
+  renderNombre();
+  renderCuenta();
+  renderTop();
 }
 
 // ---------- Flujo ----------
