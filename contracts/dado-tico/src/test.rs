@@ -1124,3 +1124,40 @@ fn exhaustiva_22_conjuntos_de_bloqueo_y_todos_sus_indices() {
         );
     }
 }
+
+#[test]
+fn generar_ofertas_sobre_las_360_secuencias_de_sorteo() {
+    use crate::bloqueos::generar_ofertas;
+    let mut vistas = std::collections::BTreeSet::new();
+    for r0 in 0..6 {
+        for r1 in 0..5 {
+            for r2 in 0..4 {
+                for r3 in 0..3 {
+                    let respuestas = [r0, r1, r2, r3];
+                    let mut paso = 0;
+                    let mut sorteo = |n: u32| {
+                        // Se pide 6, 5, 4 y 3 en ese orden.
+                        assert_eq!(n, 6 - paso as u32);
+                        let r = respuestas[paso];
+                        paso += 1;
+                        r
+                    };
+                    let o = generar_ofertas(&mut sorteo);
+                    let nums = [o.a, o.b, o.par.0, o.par.1];
+                    for (i, x) in nums.iter().enumerate() {
+                        assert!((1..=6).contains(x), "{o:?}");
+                        assert!(!nums[i + 1..].contains(x), "repetido en {o:?}");
+                    }
+                    vistas.insert(nums);
+                }
+            }
+        }
+    }
+    // Cada secuencia da una oferta distinta: 6·5·4·3 = 360.
+    assert_eq!(vistas.len(), 360);
+
+    // Un sorteo fuera de rango no provoca panic.
+    let o = generar_ofertas(&mut |_| 99);
+    let nums = [o.a, o.b, o.par.0, o.par.1];
+    assert!(nums.iter().all(|x| (1..=6).contains(x)));
+}
