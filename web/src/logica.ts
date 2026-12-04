@@ -50,11 +50,28 @@ const CODIGOS: Record<string, number> = {
   BloqueoInvalido: 8,
 };
 
-/** Código del contrato a partir de `Error(Contract, #N)` o del nombre del error. */
+/**
+ * Inicio del comentario de cada error en `errores.rs`. El SDK, al leer un
+ * error del contrato, entrega ese comentario en vez del nombre del error.
+ */
+const DOCS: [string, number][] = [
+  ["El jugador ya usó sus 5 intentos", 1],
+  ["El día terminó antes de tiempo", 2],
+  ["El valor del dado está fuera", 3],
+  ["El día calculado no cabe", 4],
+  ["La suma/puntaje desbordó", 5],
+  ["Estado interno inconsistente", 6],
+  ["Se pidió bloquear sin ofertas", 7],
+  ["La elección de bloqueo no corresponde", 8],
+];
+
+/** Código del contrato a partir de `Error(Contract, #N)`, del nombre o del comentario del error. */
 export function codigoError(texto: string): number | undefined {
   const m = texto.match(/Error\(Contract, #(\d+)\)/);
   if (m) return Number(m[1]);
-  return CODIGOS[texto.trim()];
+  const nombre = CODIGOS[texto.trim()];
+  if (nombre !== undefined) return nombre;
+  return DOCS.find(([inicio]) => texto.includes(inicio))?.[1];
 }
 
 export type TipoFallo = "rechazada" | "red" | "contrato" | "desconocido";
