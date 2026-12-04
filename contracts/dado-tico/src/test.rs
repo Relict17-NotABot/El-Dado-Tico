@@ -1442,3 +1442,118 @@ fn puntos_en_riesgo_no_cuentan_si_el_dia_queda_sin_terminar() {
     let (stats, _) = registrar_progreso(&Stats::default(), &estado, efectos[3].clone()).unwrap();
     assert_eq!(stats.puntaje_activo, 70);
 }
+
+// ---------- Nombres ----------
+
+fn texto(env: &Env, s: &str) -> soroban_sdk::String {
+    soroban_sdk::String::from_str(env, s)
+}
+
+#[test]
+fn validar_nombre_acepta_nombres_normales_y_rechaza_los_raros() {
+    use crate::nombres::validar_nombre;
+    let justo = "x".repeat(24);
+    for ok in ["Elías", "Tico 17", "a", "ñandú_ñandú", justo.as_str()] {
+        assert_eq!(validar_nombre(ok.as_bytes()), Ok(()), "{ok}");
+    }
+    let largo = "x".repeat(25);
+    let malos: [&[u8]; 7] = [
+        b"",
+        largo.as_bytes(),
+        b" Elias",
+        b"Elias ",
+        b"El\nias",
+        b"El\tias",
+        &[0xff, 0xfe],
+    ];
+    for malo in malos {
+        assert_eq!(
+            validar_nombre(malo),
+            Err(ErrorDado::NombreInvalido),
+            "{malo:?}"
+        );
+    }
+}
+
+#[test]
+fn poner_nombre_lo_guarda_y_ver_nombres_lo_devuelve_en_orden() {
+    let (env, client) = preparar();
+    let a = Address::generate(&env);
+    let b = Address::generate(&env);
+    client.poner_nombre(&a, &texto(&env, "Elías"));
+    let lista = soroban_sdk::vec![&env, b.clone(), a.clone()];
+    let nombres = client.ver_nombres(&lista);
+    assert_eq!(
+        nombres,
+        soroban_sdk::vec![&env, texto(&env, ""), texto(&env, "Elías")]
+    );
+
+    // Se puede cambiar.
+    client.poner_nombre(&a, &texto(&env, "Tico"));
+    assert_eq!(
+        client
+            .ver_nombres(&soroban_sdk::vec![&env, a.clone()])
+            .get(0)
+            .unwrap(),
+        texto(&env, "Tico")
+    );
+}
+
+#[test]
+fn poner_nombre_exige_la_firma_del_jugador() {
+    let (env, client) = preparar();
+    let a = Address::generate(&env);
+    client.poner_nombre(&a, &texto(&env, "Elías"));
+    let auths = env.auths();
+    assert_eq!(auths.len(), 1);
+    assert_eq!(auths[0].0, a);
+}
+
+#[test]
+fn poner_nombre_rechaza_nombres_invalidos_sin_guardar() {
+    let (env, client) = preparar();
+    let a = Address::generate(&env);
+    for malo in ["", " Elías", "nombre-demasiado-largo-para-el-top", "a\nb"] {
+        assert_eq!(
+            client.try_poner_nombre(&a, &texto(&env, malo)),
+            Err(Ok(ErrorDado::NombreInvalido)),
+            "{malo:?}"
+        );
+    }
+    assert_eq!(
+        client
+            .ver_nombres(&soroban_sdk::vec![&env, a])
+            .get(0)
+            .unwrap(),
+        texto(&env, "")
+    );
+}
+
+#[test]
+fn ver_nombres_devuelve_como_mucho_10() {
+    let (env, client) = preparar();
+    let mut lista = soroban_sdk::Vec::new(&env);
+    for _ in 0..15 {
+        lista.push_back(Address::generate(&env));
+    }
+    assert_eq!(client.ver_nombres(&lista).len(), 10);
+}
+
+#[test]
+fn el_nombre_queda_con_ttl_persistente_y_se_renueva_al_tirar() {
+    let (env, client) = preparar();
+    let a = Address::generate(&env);
+    client.poner_nombre(&a, &texto(&env, "Elías"));
+    let ttl = || {
+        env.as_contract(&client.address, || {
+            env.storage()
+                .persistent()
+                .get_ttl(&DataKey::Nombre(a.clone()))
+        })
+    };
+    assert!(ttl() >= TTL_PERSISTENTE / 2);
+    avanzar_dias(&env, 20);
+    let bajo = ttl();
+    client.lanzar(&a, &sin_bloqueo(&client.env));
+    assert!(ttl() > bajo);
+}
