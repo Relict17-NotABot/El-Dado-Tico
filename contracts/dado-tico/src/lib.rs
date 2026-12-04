@@ -1,5 +1,6 @@
 #![no_std]
 pub mod almacenamiento;
+pub mod bloqueos;
 mod errores;
 pub mod reglas;
 mod tipos;

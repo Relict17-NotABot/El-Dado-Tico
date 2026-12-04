@@ -1072,3 +1072,21 @@ fn integracion_ver_estado_muestra_historial_coherente_y_dia_nuevo_vacio() {
     let estado = client.ver_estado(&jugador);
     assert_eq!((estado.penultimo, estado.ultimo), (None, Some(r.valor)));
 }
+
+#[test]
+fn caras_permitidas_quitan_las_bloqueadas() {
+    use crate::bloqueos::{caras_permitidas, Bloqueo};
+    assert_eq!(
+        caras_permitidas(&Bloqueo::ninguno()).como_slice(),
+        [1, 2, 3, 4, 5, 6]
+    );
+    assert_eq!(
+        caras_permitidas(&Bloqueo::una(1)).como_slice(),
+        [2, 3, 4, 5, 6]
+    );
+    assert_eq!(
+        caras_permitidas(&Bloqueo::dos(1, 6)).como_slice(),
+        [2, 3, 4, 5]
+    );
+    assert_eq!(caras_permitidas(&Bloqueo::dos(6, 1)).len(), 4);
+}
