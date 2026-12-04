@@ -238,6 +238,29 @@ function confeti(cantidad: number): void {
   window.setTimeout(() => capa.remove(), 2200);
 }
 
+/** Lluvia de monedas desde arriba de la pantalla (jackpot y escalerita). */
+function lluviaMonedas(cantidad: number, duracionMs: number): void {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const capa = document.createElement("div");
+  capa.className = "lluvia";
+  for (let i = 0; i < cantidad; i++) {
+    const m = document.createElement("i");
+    m.className = "moneda";
+    m.textContent = "₡";
+    m.style.left = `${Math.random() * 100}vw`;
+    m.style.setProperty("--retraso", `${Math.random() * duracionMs * 0.7}ms`);
+    m.style.setProperty("--caida", `${1300 + Math.random() * 1400}ms`);
+    m.style.setProperty("--giro", `${Math.random() > 0.5 ? 1 : -1}`);
+    m.style.setProperty("--tam", `${1.6 + Math.random() * 1.6}rem`);
+    capa.appendChild(m);
+  }
+  document.body.appendChild(capa);
+  // Tintineo de monedas mientras caen.
+  const golpes = Math.round(duracionMs / 140);
+  for (let i = 0; i < golpes; i++) window.setTimeout(() => sonar("moneda"), i * 140 + Math.random() * 60);
+  window.setTimeout(() => capa.remove(), duracionMs + 3000);
+}
+
 function sacudir(fuerte: boolean): void {
   const b = document.body;
   b.classList.remove("sacudir", "sacudir-fuerte");
@@ -246,11 +269,11 @@ function sacudir(fuerte: boolean): void {
   window.setTimeout(() => b.classList.remove("sacudir", "sacudir-fuerte"), 650);
 }
 
-function contar(desde: number, hasta: number): void {
+function contar(desde: number, hasta: number, durMin = 0): void {
   // Se busca el elemento en cada cuadro: un refresco puede repintar el marcador.
   const el = () => document.getElementById("puntaje");
   if (desde === hasta) return;
-  const dur = Math.min(1400, 350 + Math.abs(hasta - desde) * 25);
+  const dur = Math.max(durMin, Math.min(1400, 350 + Math.abs(hasta - desde) * 25));
   const t0 = performance.now();
   let ultimo = desde;
   el()?.classList.add(hasta > desde ? "sube" : "baja");
@@ -281,6 +304,7 @@ function celebrar(sello: Sello, selloEl: HTMLElement, antes: number, despues: nu
 
   const tono = sello.tono === "neutro" ? "neutro" : sello.tono;
   sonar(tono);
+  const larga = sello.fiesta === "escalerita";
   if (sello.tono === "mega") {
     confeti(140);
     sacudir(true);
@@ -291,15 +315,28 @@ function celebrar(sello: Sello, selloEl: HTMLElement, antes: number, despues: nu
   } else if (sello.tono === "mal") {
     sacudir(false);
   }
-  window.setTimeout(() => contar(antes, despues), 350);
+  if (sello.fiesta) {
+    lluviaMonedas(larga ? 90 : 55, larga ? 4200 : 2400);
+    document.body.classList.add("fiesta");
+    window.setTimeout(() => document.body.classList.remove("fiesta"), larga ? 6500 : 3500);
+  }
+  if (larga) {
+    // La escalerita se celebra más: segunda ola de confeti y fanfarria.
+    window.setTimeout(() => {
+      confeti(120);
+      sonar("mega");
+    }, 1800);
+    window.setTimeout(() => confeti(80), 3600);
+  }
+  window.setTimeout(() => contar(antes, despues, larga ? 3500 : sello.fiesta ? 2000 : 0), 350);
 
   if (finDia) {
     window.setTimeout(() => {
       sonar("fin");
       if (despues > 0) confeti(90);
-    }, 1600);
+    }, larga ? 4200 : 1600);
   }
-  window.setTimeout(() => selloEl.classList.add("se-va"), 3200);
+  window.setTimeout(() => selloEl.classList.add("se-va"), larga ? 6500 : sello.fiesta ? 4500 : 3200);
 }
 
 export const efectos = {

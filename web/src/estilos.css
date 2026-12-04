@@ -348,6 +348,29 @@ body.peligro .pista { background: var(--rojo); color: var(--hueso); animation: l
 @keyframes latido { 50% { transform: scale(1.04); } }
 body.peligro .boton-lanzar:not(:disabled) { background: var(--tinta); box-shadow: 5px 5px 0 var(--sol); animation: latido 0.9s ease-in-out infinite; }
 
+/* ---------- Lluvia de monedas (jackpot y escalerita) ---------- */
+
+.lluvia { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.moneda {
+  position: absolute; top: -4rem;
+  width: var(--tam); height: var(--tam);
+  display: grid; place-items: center;
+  border-radius: 50%;
+  font: 400 calc(var(--tam) * 0.55) var(--titulo); font-style: normal; color: #8a5a00;
+  background: radial-gradient(circle at 35% 30%, #fff6c2 0 12%, #ffd84a 13% 55%, #e8a612 56% 100%);
+  border: 3px solid #8a5a00;
+  box-shadow: 0 0 0 2px #ffe98a inset, 3px 3px 0 var(--tinta);
+  animation: caer var(--caida) cubic-bezier(.45,0,.75,1) var(--retraso) forwards;
+}
+@keyframes caer {
+  0% { transform: translateY(0) rotateY(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(calc(100vh + 6rem)) rotateY(calc(var(--giro) * 1080deg)); opacity: 0.6; }
+}
+body.fiesta .puntaje { color: #ffe066; text-shadow: 0 0 18px #ffd84a, 0 0 36px #ffb300; transform: scale(1.25); }
+body.fiesta .marcador { box-shadow: 5px 5px 0 var(--rojo), 0 0 40px 8px rgba(255, 216, 74, 0.8); }
+body.fiesta .sello-mega { animation: estampa 0.45s cubic-bezier(.2,1.6,.4,1) both, latir 0.6s 0.5s ease-in-out 8; }
+
 /* ---------- Confeti y sacudida ---------- */
 
 .confeti { position: fixed; left: 50%; top: 38%; width: 0; height: 0; pointer-events: none; z-index: 50; }

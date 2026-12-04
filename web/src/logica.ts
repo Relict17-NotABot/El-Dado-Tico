@@ -126,6 +126,8 @@ export type Sello = {
   detalle: string;
   /** "combo" = bueno, "mal" = pierde, "peligro" = puntos en riesgo, "neutro" = sin combo. */
   tono: "combo" | "mega" | "mal" | "peligro" | "neutro";
+  /** Celebración extendida: lluvia de monedas (y en la escalerita, más larga). */
+  fiesta?: "escalerita" | "jackpot";
 };
 
 const n = (x: bigint | number) => Number(x);
@@ -163,7 +165,7 @@ export function selloDe(efecto: Efecto, finDia = false): Sello {
     }
     case "Jackpot": {
       const [puntos] = efecto.values;
-      return { titulo: "¡JACKPOT!", detalle: `6 después del 1: salvas tus puntos y +${n(puntos)}`, tono: "mega" };
+      return { titulo: "¡JACKPOT!", detalle: `6 después del 1: salvas tus puntos y +${n(puntos)}`, tono: "mega", fiesta: "jackpot" };
     }
     case "TresSeises": {
       const [dia, racha] = efecto.values;
@@ -171,7 +173,7 @@ export function selloDe(efecto: Efecto, finDia = false): Sello {
     }
     case "Escalerita": {
       const [puntos] = efecto.values;
-      return { titulo: "¡Escalerita!", detalle: `Producto de la escalera: +${n(puntos)}`, tono: "mega" };
+      return { titulo: "¡Escalerita!", detalle: `Producto de la escalera: +${n(puntos)}`, tono: "mega", fiesta: "escalerita" };
     }
   }
 }
