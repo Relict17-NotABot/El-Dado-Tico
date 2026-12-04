@@ -46,7 +46,11 @@ impl DadoTicoContract {
         reglas::validar_intento(&estado)?;
         let bloqueo = Self::validar_bloqueo(&estado, &bloquear)?;
         let valor = Self::tirar_dado(&env, &bloqueo)?;
-        let (nuevo, efecto) = reglas::aplicar_tiro(&estado, valor)?;
+        let (mut nuevo, efecto) = reglas::aplicar_tiro(&estado, valor)?;
+        // Tras los intentos 1 a 4, si el día sigue, ofertas para el siguiente tiro.
+        if !nuevo.cerrado {
+            nuevo.ofertas = OfertasDia::Disponibles(Self::sortear_ofertas(&env));
+        }
 
         almacenamiento::guardar_estado(&env, &jugador, &nuevo);
         // Al quinto tiro se cierra el día (racha y mejor); si no, se guarda el parcial.
@@ -111,6 +115,15 @@ impl DadoTicoContract {
         let n = usize::try_from(bloquear.len()).map_err(|_| ErrorDado::BloqueoInvalido)?;
         let eleccion = buffer.get(..n).ok_or(ErrorDado::BloqueoInvalido)?;
         bloqueos::validar_eleccion(ofertas, eleccion)
+    }
+
+    /// Ofertas de bloqueo con el PRNG del entorno.
+    fn sortear_ofertas(env: &Env) -> Ofertas {
+        let mut sorteo = |n: u32| -> u32 {
+            let r: u64 = env.prng().gen_range(0..u64::from(n.max(1)));
+            u32::try_from(r).unwrap_or(0)
+        };
+        bloqueos::generar_ofertas(&mut sorteo)
     }
 
     /// Tiro con el PRNG del entorno entre las caras no bloqueadas

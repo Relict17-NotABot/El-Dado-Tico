@@ -5,7 +5,7 @@
 //! 4. Escalerita ascendente. 5. Pares/impares.
 
 use crate::errores::ErrorDado;
-use crate::tipos::{Cadena, Efecto, EstadoDia, ResultadoTiro, Stats, TiroPendiente};
+use crate::tipos::{Cadena, Efecto, EstadoDia, OfertasDia, ResultadoTiro, Stats, TiroPendiente};
 
 /// Intentos por jugador y día.
 pub const INTENTOS_POR_DIA: u32 = 5;
@@ -127,6 +127,8 @@ pub fn paso_comun(estado: &EstadoDia, valor: u32) -> Result<EstadoDia, ErrorDado
         seises_seguidos,
         // Dura solo un tiro: solo la regla del 1 puede volver a activarla.
         zona_peligro: false,
+        // Las ofertas se usan (o se descartan) en este tiro: no se reutilizan.
+        ofertas: OfertasDia::Ninguna,
         // El quinto tiro cierra el día.
         cerrado: intentos == INTENTOS_POR_DIA,
         ..estado.clone()

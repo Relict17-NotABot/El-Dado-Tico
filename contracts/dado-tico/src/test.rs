@@ -1223,3 +1223,17 @@ fn validar_eleccion_acepta_casos_validos_y_rechaza_invalidos() {
         Err(ErrorDado::BloqueoNoDisponible)
     );
 }
+
+#[test]
+fn cada_tiro_consume_las_ofertas_del_estado() {
+    let estado = EstadoDia {
+        ofertas: crate::tipos::OfertasDia::Disponibles(crate::tipos::Ofertas {
+            a: 1,
+            b: 2,
+            par: (3, 4),
+        }),
+        ..EstadoDia::nuevo(1)
+    };
+    let (nuevo, _) = aplicar_tiro(&estado, 5).unwrap();
+    assert_eq!(nuevo.ofertas, crate::tipos::OfertasDia::Ninguna);
+}
