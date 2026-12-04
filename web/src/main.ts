@@ -8,6 +8,7 @@ import { cuentaExiste, lanzar, pedirFondos, verEstado, verJugador, verTop, type 
 import { CONFIG } from "./config";
 import {
   CARAS,
+  avisoDiaIncompleto,
   INTENTOS_POR_DIA,
   carasPermitidas,
   corta,
@@ -88,6 +89,7 @@ document.querySelector("#app")!.innerHTML = `
           <li><b>Sale 1:</b> tus puntos del día quedan <b>en riesgo</b>. Si el siguiente es <b>6</b>, los salvas y ganas ¡jackpot de +50! Si no, se pierden.</li>
           <li><b>Escalerita</b> (n, n+1, n+2): sumas el producto de los tres.</li>
           <li><b>Tres 6 seguidos:</b> pierdes el día y la racha.</li>
+          <li><b>Usa tus 5 tiros:</b> el día cuenta para tu racha y el top al cerrarse. Si lo dejas a medias, se cierra cuando vuelvas a jugar otro día.</li>
           <li>Del tiro 2 al 4 puedes <b>bloquear</b> caras con una de las ofertas: A, B o el par.</li>
         </ul>
       </details>
@@ -324,6 +326,8 @@ function renderMarcador(): void {
     pistas.push(enRiesgo > 0 ? `¡${enRiesgo} puntos en riesgo! Un 6 los salva y suma +50` : "¡Zona jackpot! Un 6 ahora da +50");
   }
   if ((e?.seises_seguidos ?? 0) === 2) pistas.push("Cuidado: dos 6 seguidos");
+  const incompleto = avisoDiaIncompleto(e);
+  if (incompleto) pistas.push(incompleto);
   el.innerHTML = `
     <div class="marcador-fila">
       <div>

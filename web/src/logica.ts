@@ -104,6 +104,16 @@ export function faseDe(estado: EstadoDia | null): Fase {
   return "medio";
 }
 
+/**
+ * Recomendación 1 (opción A): un día a medias solo se cierra (racha, mejor y
+ * top) cuando el jugador vuelve a tirar otro día. Se anima a usar los 5 tiros.
+ */
+export function avisoDiaIncompleto(estado: EstadoDia | null): string | null {
+  if (!estado || estado.cerrado || estado.intentos === 0 || estado.intentos >= INTENTOS_POR_DIA) return null;
+  const quedan = INTENTOS_POR_DIA - estado.intentos;
+  return `Te ${quedan === 1 ? "queda 1 tiro" : `quedan ${quedan} tiros`}. Úsalos: un día a medias solo suma a tu racha y al top cuando vuelvas a jugar otro día.`;
+}
+
 // ---------- Efectos ----------
 
 export type Sello = {
