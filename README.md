@@ -6,11 +6,11 @@ jugar desde el navegador con la wallet Varial (antes Freighter).
 
 | | |
 |---|---|
-| 🎲 **Jugar** | <https://relict17-notabot.github.io/minijuego-dado/> |
+| 🎲 **Jugar** | <https://relict17-notabot.github.io/El-Dado-Tico/> |
 | 📜 **Contrato** | `CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N` |
 | 🔎 **Explorador** | <https://stellar.expert/explorer/testnet/contract/CBD2J5AIDY5MECHRQFR3OCP5LTFNFASLXF6RYJDU6Y7IYVW6T7Q7SC5N> |
 | 🌐 **Red** | Stellar Testnet (`Test SDF Network ; September 2015`) |
-| 📦 **Código** | <https://github.com/Relict17-NotABot/minijuego-dado> |
+| 📦 **Código** | <https://github.com/Relict17-NotABot/El-Dado-Tico> |
 
 Desplegado el 3 de diciembre de 2026 (hora de Costa Rica). Detalles del despliegue, pruebas de
 humo y TTL en [docs/DESPLIEGUE.md](docs/DESPLIEGUE.md).
