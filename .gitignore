@@ -23,3 +23,7 @@ secrets/
 *.pem
 *.key
 identity*.toml
+
+# Frontend: configuración pública (dirección del contrato, RPC, red). Sin secretos.
+!web/.env.production
+!web/.env.development
