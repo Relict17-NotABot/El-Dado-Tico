@@ -455,20 +455,45 @@ fn top_actualiza_al_jugador_sin_duplicarlo() {
 #[test]
 fn top_desde_partidas_reales_con_12_jugadores() {
     let (env, client) = preparar();
-    // Un jugador que cierra con `mejor = 0` no entra al top.
-    let mut con_puntos = 0;
     for _ in 0..15 {
         let j = Address::generate(&env);
-        if jugar_dia(&client, &j) > 0 {
-            con_puntos += 1;
-        }
+        jugar_dia(&client, &j);
     }
+    // Todos cerraron su día, así que el top está lleno (también con 0).
     let top = client.ver_top();
-    assert!(con_puntos >= 10);
     assert_eq!(top.len(), 10);
     for i in 1..top.len() {
         assert!(top.get(i - 1).unwrap().mejor >= top.get(i).unwrap().mejor);
     }
+}
+
+#[test]
+fn un_jugador_que_cierra_el_dia_con_0_entra_al_top() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    // Tres 6 cierran el día con 0 y `mejor` sigue en 0.
+    let r = provocar_tres_seises(&env, &client, &jugador, &Stats::default());
+    assert!(r.fin_dia);
+    assert_eq!(client.ver_jugador(&jugador).mejor, 0);
+    let top = client.ver_top();
+    assert_eq!(top.len(), 1);
+    assert_eq!(top.get(0).unwrap().jugador, jugador);
+    assert_eq!(top.get(0).unwrap().mejor, 0);
+
+    // Un jugador con puntos queda por encima del que tiene 0.
+    let otro = Address::generate(&env);
+    jugar_dia(&client, &otro);
+    let top = client.ver_top();
+    assert_eq!(top.len(), 2);
+    assert!(top.get(0).unwrap().mejor >= top.get(1).unwrap().mejor);
+}
+
+#[test]
+fn un_dia_sin_cerrar_no_entra_al_top() {
+    let (env, client) = preparar();
+    let jugador = Address::generate(&env);
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
+    assert_eq!(client.ver_top().len(), 0);
 }
 
 /// TTL (temporary, jugador, top, instancia) visto desde el contrato.
