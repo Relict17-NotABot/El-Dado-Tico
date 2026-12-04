@@ -65,12 +65,13 @@ fn tiros_fuera_de_rango_devuelven_error_propio() {
 #[test]
 fn reglas_cierran_en_el_quinto_tiro_y_rechazan_el_sexto() {
     let mut estado = EstadoDia::nuevo(3);
-    // Paridades alternas: cada tiro empieza cadena y suma su valor.
-    for valor in 2..=INTENTOS_POR_DIA + 1 {
+    // Paridades alternas y sin escalerita (6,5,4 es descendente):
+    // cada tiro empieza cadena y suma su valor.
+    for valor in [2, 3, 6, 5, 4] {
         let (siguiente, _) = aplicar_tiro(&estado, valor).unwrap();
         estado = siguiente;
     }
-    assert_eq!(estado.intentos, 5);
+    assert_eq!(estado.intentos, INTENTOS_POR_DIA);
     assert_eq!(estado.puntaje_dia, 20);
     assert!(estado.cerrado);
     assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::SinIntentos));
@@ -797,9 +798,9 @@ fn tabla_de_secuencias_de_la_fase_3() {
 
 #[test]
 fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
-    // Máximo real según las reglas: [1, 6, 5, 6, 6] → 0, 50, 55, 61, 97.
-    // (Se estimaba 86/90, pero el jackpot seguido de 5, 6, 6 da 97.)
-    const MAXIMO_DIA: i64 = 97;
+    // Máximo según las reglas: [1, 6, 4, 5, 6] → 0, 50, 54, 59, 179
+    // (jackpot y luego escalerita 4, 5, 6).
+    const MAXIMO_DIA: i64 = 179;
     let mut maximo = (i64::MIN, [0u32; 5]);
     for n in 0..6u32.pow(5) {
         let mut tiros = [0u32; 5];
@@ -829,7 +830,7 @@ fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
     }
     std::println!("máximo del día: {} con {:?}", maximo.0, maximo.1);
     assert_eq!(maximo.0, MAXIMO_DIA);
-    assert_eq!(maximo.1, [1, 6, 5, 6, 6]);
+    assert_eq!(maximo.1, [1, 6, 4, 5, 6]);
 }
 
 /// Deja al jugador con dos 6 seguidos (42 puntos) y `stats` previas, y repite

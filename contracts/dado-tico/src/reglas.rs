@@ -2,7 +2,7 @@
 //!
 //! Prioridad por tiro (solo aplica la primera que corresponda):
 //! 1. Tres 6 seguidos. 2. Sale 1. 3. Jackpot (6 tras un 1).
-//! 4. Escalerita (Fase 4). 5. Pares/impares.
+//! 4. Escalerita ascendente. 5. Pares/impares.
 
 use crate::errores::ErrorDado;
 use crate::tipos::{Cadena, Efecto, EstadoDia, ResultadoTiro, Stats, TiroPendiente};
@@ -79,7 +79,10 @@ fn aplicar_reglas(
     if valor == 6 && previo.zona_peligro {
         return regla_jackpot(base);
     }
-    // 4. Escalerita: reservado para la Fase 4.
+    // 4. Escalerita ascendente con los dos tiros previos del historial.
+    if let Some(efecto) = regla_escalerita(previo.penultimo, previo.ultimo, valor)? {
+        return aplicar_escalerita(base, efecto);
+    }
     // 5. Pares/impares.
     regla_cadena(base, valor)
 }
@@ -183,6 +186,21 @@ pub fn regla_escalerita(
         .and_then(|p| p.checked_mul(i64::from(valor)))
         .ok_or(ErrorDado::Desbordamiento)?;
     Ok(Some(Efecto::Escalerita(producto)))
+}
+
+/// Aplica una escalerita: suma el producto en lugar del valor del tiro y
+/// limpia la cadena (el tiro no empieza cadena nueva). El historial lo
+/// limpia `actualizar_historial`; el contador de seises no se toca.
+fn aplicar_escalerita(base: &EstadoDia, efecto: Efecto) -> Result<(EstadoDia, Efecto), ErrorDado> {
+    let Efecto::Escalerita(puntos) = efecto else {
+        return Err(ErrorDado::EstadoInvalido);
+    };
+    let nuevo = EstadoDia {
+        puntaje_dia: sumar_puntaje(base.puntaje_dia, puntos)?,
+        cadena: Cadena::Vacia,
+        ..base.clone()
+    };
+    Ok((nuevo, efecto))
 }
 
 /// Regla 3: jackpot. Suma `JACKPOT` y el 6 no empieza cadena.
