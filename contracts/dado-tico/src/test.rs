@@ -655,11 +655,17 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
         for _ in 0..5 {
             let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
             let estado = client.ver_estado(&jugador);
+            // Tras un 1, si este tiro no es 6, los puntos en riesgo se pierden.
+            let base_previa = if previo.zona_peligro && r.valor != 6 {
+                0
+            } else {
+                previo.puntaje_dia
+            };
             match r.efecto {
                 Efecto::InicioCadena(v, p) => {
                     assert_eq!(v, r.valor);
                     assert_eq!(estado.cadena, Cadena::Pendiente(TiroPendiente::de(v)));
-                    assert_eq!(r.puntaje_dia, (previo.puntaje_dia + p).max(0));
+                    assert_eq!(r.puntaje_dia, (base_previa + p).max(0));
                 }
                 Efecto::ParPares(a, v, p) | Efecto::ParImpares(a, v, p) => {
                     assert_eq!(v, r.valor);
@@ -668,20 +674,22 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
                     assert_eq!(pendiente.par, v % 2 == 0);
                     assert_eq!(p.abs(), i64::from(a * v));
                     assert_eq!(estado.cadena, Cadena::Vacia);
-                    assert_eq!(r.puntaje_dia, (previo.puntaje_dia + p).max(0));
+                    assert_eq!(r.puntaje_dia, (base_previa + p).max(0));
                 }
-                Efecto::Uno(perdidos) => {
+                Efecto::Uno(en_riesgo) => {
                     assert_eq!(r.valor, 1);
-                    assert_eq!(perdidos, previo.puntaje_dia);
-                    assert_eq!(r.puntaje_dia, 0);
+                    assert_eq!(en_riesgo, base_previa);
+                    // Quedan en riesgo; en el último tiro se pierden ya.
+                    let esperado = if r.fin_dia { 0 } else { base_previa };
+                    assert_eq!(r.puntaje_dia, esperado);
                     assert_eq!(estado.cadena, Cadena::Vacia);
-                    assert!(estado.zona_peligro);
+                    assert_eq!(estado.zona_peligro, !r.fin_dia);
                 }
                 Efecto::Jackpot(ganados) => {
                     assert_eq!(r.valor, 6);
                     assert!(previo.zona_peligro);
                     assert_eq!(ganados, crate::reglas::JACKPOT);
-                    assert_eq!(r.puntaje_dia, previo.puntaje_dia + ganados);
+                    assert_eq!(r.puntaje_dia, base_previa + ganados);
                     assert_eq!(estado.cadena, Cadena::Vacia);
                 }
                 Efecto::Escalerita(puntos) => {
@@ -689,14 +697,14 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
                     assert_eq!(previo.ultimo, Some(n + 1));
                     assert_eq!(r.valor, n + 2);
                     assert_eq!(puntos, i64::from(n * (n + 1) * (n + 2)));
-                    assert_eq!(r.puntaje_dia, previo.puntaje_dia + puntos);
+                    assert_eq!(r.puntaje_dia, base_previa + puntos);
                     assert_eq!(estado.cadena, Cadena::Vacia);
                     assert_eq!((estado.penultimo, estado.ultimo), (None, None));
                 }
                 Efecto::TresSeises(perdidos, _) => {
                     assert_eq!(r.valor, 6);
                     assert_eq!(previo.seises_seguidos, 2);
-                    assert_eq!(perdidos, previo.puntaje_dia);
+                    assert_eq!(perdidos, base_previa);
                     assert_eq!(r.puntaje_dia, 0);
                     assert!(r.fin_dia);
                 }
@@ -727,9 +735,9 @@ fn paso_comun_cuenta_seises_y_consume_la_zona_de_peligro() {
 }
 
 #[test]
-fn sale_uno_borra_el_puntaje_y_la_cadena_sin_perder_intentos() {
+fn sale_uno_deja_los_puntos_en_riesgo_y_limpia_la_cadena_sin_perder_intentos() {
     let (estado, efectos) = forzar(&[4, 4, 1]);
-    assert_eq!(estado.puntaje_dia, 0);
+    assert_eq!(estado.puntaje_dia, 20);
     assert_eq!(efectos[2], Efecto::Uno(20));
     assert_eq!(estado.cadena, Cadena::Vacia);
     assert!(estado.zona_peligro);
@@ -793,18 +801,22 @@ fn tres_seises_en_el_quinto_tiro_tambien_dan_dia_terminado() {
 #[test]
 fn tabla_de_secuencias_de_la_fase_3() {
     // (tiros, puntaje final, día terminado)
-    let casos: [(&[u32], i64, bool); 11] = [
+    let casos: [(&[u32], i64, bool); 15] = [
         (&[1], 0, false),
-        (&[4, 4, 1], 0, false),       // el 1 borra los 20 puntos
+        (&[4, 4, 1], 20, false),      // el 1 deja los 20 puntos en riesgo
+        (&[4, 4, 1, 6], 70, false),   // jackpot: se conservan los 20 y +50
+        (&[4, 4, 1, 3], 3, false),    // no salió 6: se pierden los 20; el 3 abre cadena
+        (&[4, 4, 1, 1, 6], 50, true), // el segundo 1 ya hizo perder los 20
         (&[1, 6], 50, false),         // jackpot
         (&[1, 6, 4], 54, false),      // el 6 del jackpot no deja cadena
         (&[1, 1, 6], 50, false),      // el segundo 1 mantiene la zona
         (&[1, 3, 6], 9, false),       // el 3 consumió la zona: sin jackpot
-        (&[6, 1, 6], 50, false),      // el 1 cortó la racha de seises
+        (&[6, 1, 6], 56, false),      // el 1 cortó la racha de seises; se salvan los 6
         (&[6, 6, 4, 6, 6], 76, true), // nunca tres 6 seguidos; cierra por 5 tiros
         (&[6, 6, 6], 0, true),        // tres 6 ganan al par de pares
         (&[1, 6, 6, 6], 0, true),     // el 6 del jackpot cuenta
-        (&[4, 4, 4, 4, 1], 0, true),  // un 1 en el quinto tiro: cierre normal
+        (&[4, 4, 4, 4, 1], 0, true),  // un 1 en el quinto tiro: no hay cómo salvarlos
+        (&[4, 4, 4, 1, 6], 74, true), // 24 en riesgo, jackpot en el quinto tiro
     ];
     for (tiros, esperado, terminado) in casos {
         let (estado, _) = forzar(tiros);
@@ -814,16 +826,18 @@ fn tabla_de_secuencias_de_la_fase_3() {
     // Tras tres 6 no se puede seguir tirando ese día.
     let (estado, _) = forzar(&[1, 6, 6, 6]);
     assert_eq!(aplicar_tiro(&estado, 3), Err(ErrorDado::DiaTerminado));
-    // El 1 en el quinto tiro deja la zona activa, pero el día ya cerró.
+    // El 1 en el quinto tiro pierde los 40 y no deja zona: el día ya cerró.
     let (estado, efectos) = forzar(&[4, 4, 4, 4, 1]);
     assert_eq!(efectos[4], Efecto::Uno(40));
+    assert!(!estado.zona_peligro);
     assert_eq!(aplicar_tiro(&estado, 6), Err(ErrorDado::SinIntentos));
 }
 
 #[test]
 fn exhaustiva_7776_secuencias_puntaje_acotado_y_una_escalerita_max() {
-    // Máximo según las reglas: [1, 6, 4, 5, 6] → 0, 50, 54, 59, 179
-    // (jackpot y luego escalerita 4, 5, 6).
+    // Máximo según las reglas: 179, con dos caminos empatados:
+    // [1, 6, 4, 5, 6] → 0, 50, 54, 59, 179 (jackpot y luego escalerita 4, 5, 6)
+    // [4, 5, 6, 1, 6] → 4, 9, 129, 129 en riesgo, 179 (escalerita y luego jackpot).
     const MAXIMO_DIA: i64 = 179;
     let mut maximo = (i64::MIN, [0u32; 5]);
     for n in 0..6u32.pow(5) {
@@ -862,7 +876,11 @@ fn exhaustiva_7776_secuencias_puntaje_acotado_y_una_escalerita_max() {
     }
     std::println!("máximo del día: {} con {:?}", maximo.0, maximo.1);
     assert_eq!(maximo.0, MAXIMO_DIA);
-    assert_eq!(maximo.1, [1, 6, 4, 5, 6]);
+    assert!(
+        maximo.1 == [1, 6, 4, 5, 6] || maximo.1 == [4, 5, 6, 1, 6],
+        "{:?}",
+        maximo.1
+    );
 }
 
 /// Deja al jugador con dos 6 seguidos (42 puntos) y `stats` previas, y repite
@@ -1384,4 +1402,18 @@ fn bloquear_el_6_tras_un_1_hace_imposible_el_jackpot() {
         let (_, efecto) = aplicar_tiro(&tras_uno, tiro).unwrap();
         assert!(!matches!(efecto, Efecto::Jackpot(_)), "tiro {tiro}");
     }
+}
+
+#[test]
+fn puntos_en_riesgo_no_cuentan_si_el_dia_queda_sin_terminar() {
+    // 20 puntos y luego un 1: si el jugador no vuelve a tirar, el cierre
+    // perezoso no puede contarlos (no hubo 6 que los salvara).
+    let (estado, efectos) = forzar(&[4, 4, 1]);
+    assert_eq!(estado.puntaje_dia, 20);
+    let (stats, _) = registrar_progreso(&Stats::default(), &estado, efectos[2].clone()).unwrap();
+    assert_eq!(stats.puntaje_activo, 0);
+    // Con el jackpot se aseguran: 70.
+    let (estado, efectos) = forzar(&[4, 4, 1, 6]);
+    let (stats, _) = registrar_progreso(&Stats::default(), &estado, efectos[3].clone()).unwrap();
+    assert_eq!(stats.puntaje_activo, 70);
 }
