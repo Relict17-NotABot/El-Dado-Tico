@@ -85,5 +85,42 @@ export async function lanzar(
       onProgress: () => alPaso("confirmando"),
     },
   });
-  return desenvolver(enviado.result);
+  return desenvolver(await resultadoConfirmado(enviado));
+}
+
+type Enviado = {
+  result: unknown;
+  sendTransactionResponse?: { hash: string };
+};
+
+/**
+ * A veces el RPC entrega la transacción confirmada sin `returnValue` y el SDK
+ * falla con "Cannot read properties of undefined (reading 'switch')". El tiro
+ * ya quedó en el ledger: se vuelve a pedir la transacción por su hash y se lee
+ * el resultado con la especificación del contrato.
+ */
+async function resultadoConfirmado(enviado: Enviado): Promise<Parameters<typeof desenvolver<ResultadoTiro>>[0]> {
+  try {
+    return enviado.result as Parameters<typeof desenvolver<ResultadoTiro>>[0];
+  } catch (e) {
+    const hash = enviado.sendTransactionResponse?.hash;
+    if (!hash) throw e;
+    const spec = cliente().spec;
+    for (let intento = 0; intento < 10; intento++) {
+      const tx = await servidor.getTransaction(hash);
+      if (tx.status === rpc.Api.GetTransactionStatus.SUCCESS && tx.returnValue) {
+        return spec.funcResToNative("lanzar", tx.returnValue);
+      }
+      if (tx.status === rpc.Api.GetTransactionStatus.FAILED) break;
+      await new Promise((ok) => setTimeout(ok, 1500));
+    }
+    throw new TiroSinResultado();
+  }
+}
+
+/** El tiro se envió, pero no se pudo leer su resultado: hay que recargar el estado. */
+export class TiroSinResultado extends Error {
+  constructor() {
+    super("Tu tiro se registró, pero Testnet no devolvió el resultado. Recargamos tu estado.");
+  }
 }

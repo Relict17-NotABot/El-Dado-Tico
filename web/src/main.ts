@@ -4,7 +4,7 @@ import "@fontsource/dm-sans/700.css";
 import "./estilos.css";
 
 import type { EntradaTop, EstadoDia, ResultadoTiro, Stats } from "./contrato";
-import { cuentaExiste, lanzar, pedirFondos, verEstado, verJugador, verTop, type PasoEnvio } from "./api";
+import { TiroSinResultado, cuentaExiste, lanzar, pedirFondos, verEstado, verJugador, verTop, type PasoEnvio } from "./api";
 import { CONFIG } from "./config";
 import {
   CARAS,
@@ -497,9 +497,17 @@ async function alLanzar(): Promise<void> {
     rodando.cancelar();
     app.tirando = false;
     app.paso = null;
+    if (e instanceof TiroSinResultado) {
+      app.aviso = { tono: "info", texto: e.message };
+      void refrescarJugador().then(render).catch(() => undefined);
+      void refrescarTop();
+      render();
+      return;
+    }
     const fallo = describirFallo(String((e as Error)?.message ?? e));
     app.aviso = { tono: fallo.tipo === "rechazada" ? "info" : "error", texto: fallo.mensaje };
-    if (fallo.tipo === "contrato") void refrescarJugador().then(render).catch(() => undefined);
+    // Ante cualquier fallo que no sea una firma rechazada, el estado real manda.
+    if (fallo.tipo !== "rechazada") void refrescarJugador().then(render).catch(() => undefined);
     efectos.sonar(fallo.tipo === "rechazada" ? "clic" : "error");
     render();
   }
