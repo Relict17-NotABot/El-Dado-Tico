@@ -682,3 +682,19 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
         }
     }
 }
+
+#[test]
+fn paso_comun_cuenta_seises_y_consume_la_zona_de_peligro() {
+    let estado = EstadoDia {
+        seises_seguidos: 1,
+        zona_peligro: true,
+        ..EstadoDia::nuevo(2)
+    };
+    let con_seis = crate::reglas::paso_comun(&estado, 6).unwrap();
+    assert_eq!(con_seis.seises_seguidos, 2);
+    assert!(!con_seis.zona_peligro);
+    assert_eq!(con_seis.intentos, 1);
+
+    let sin_seis = crate::reglas::paso_comun(&con_seis, 4).unwrap();
+    assert_eq!(sin_seis.seises_seguidos, 0);
+}

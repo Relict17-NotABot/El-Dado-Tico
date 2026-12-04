@@ -1,8 +1,8 @@
 //! Lógica pura del juego: no usa `Env`, por lo que se prueba con tiros forzados.
 //!
-//! Fase 2: cadenas de pares e impares (regla 5). Las reglas del 1, el
-//! jackpot, los tres 6, la escalerita y los bloqueos se agregarán en fases
-//! siguientes, por prioridad, encima de `efecto_cadena`.
+//! Prioridad por tiro (solo aplica la primera que corresponda):
+//! 1. Tres 6 seguidos. 2. Sale 1. 3. Jackpot (6 tras un 1).
+//! 4. Escalerita (Fase 4). 5. Pares/impares.
 
 use crate::errores::ErrorDado;
 use crate::tipos::{Cadena, Efecto, EstadoDia, ResultadoTiro, Stats, TiroPendiente};
@@ -40,32 +40,63 @@ pub fn validar_intento(estado: &EstadoDia) -> Result<(), ErrorDado> {
 ///
 /// Funciones puras: no leen ni escriben almacenamiento. El llamador es
 /// responsable de obtener el valor con `env.prng()` y de persistir el resultado.
+///
+/// Pipeline: primero un paso común y luego las reglas por prioridad; solo
+/// aplica la primera que corresponda.
 pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto), ErrorDado> {
     if !(1..=6).contains(&valor) {
         return Err(ErrorDado::TiroFueraDeRango);
     }
     validar_intento(estado)?;
 
-    let (efecto, puntos, cadena) = efecto_cadena(&estado.cadena, valor)?;
-    let puntaje_dia = estado
-        .puntaje_dia
-        .checked_add(puntos)
-        .ok_or(ErrorDado::Desbordamiento)?
-        .max(0);
+    let base = paso_comun(estado, valor)?;
+
+    // 5. Pares/impares.
+    regla_cadena(&base, valor)
+}
+
+/// Paso común antes de las reglas: consume un intento, actualiza el contador
+/// de seises (+1 con un 6, 0 con cualquier otro) y consume la zona de peligro.
+/// El puntaje y la cadena quedan como venían; cada regla los ajusta.
+pub fn paso_comun(estado: &EstadoDia, valor: u32) -> Result<EstadoDia, ErrorDado> {
     let intentos = estado
         .intentos
         .checked_add(1)
         .ok_or(ErrorDado::Desbordamiento)?;
-
-    let nuevo = EstadoDia {
-        dia: estado.dia,
+    let seises_seguidos = if valor == 6 {
+        estado
+            .seises_seguidos
+            .checked_add(1)
+            .ok_or(ErrorDado::Desbordamiento)?
+    } else {
+        0
+    };
+    Ok(EstadoDia {
         intentos,
-        puntaje_dia,
+        seises_seguidos,
+        // Dura solo un tiro: solo la regla del 1 puede volver a activarla.
+        zona_peligro: false,
         // El quinto tiro cierra el día.
         cerrado: intentos == INTENTOS_POR_DIA,
+        ..estado.clone()
+    })
+}
+
+/// Suma `puntos` (puede ser negativo) al puntaje del día con piso 0.
+fn sumar_puntaje(puntaje: i64, puntos: i64) -> Result<i64, ErrorDado> {
+    Ok(puntaje
+        .checked_add(puntos)
+        .ok_or(ErrorDado::Desbordamiento)?
+        .max(0))
+}
+
+/// Regla 5 aplicada sobre el estado ya pasado por el paso común.
+fn regla_cadena(base: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto), ErrorDado> {
+    let (efecto, puntos, cadena) = efecto_cadena(&base.cadena, valor)?;
+    let nuevo = EstadoDia {
+        puntaje_dia: sumar_puntaje(base.puntaje_dia, puntos)?,
         cadena,
-        seises_seguidos: estado.seises_seguidos,
-        zona_peligro: estado.zona_peligro,
+        ..base.clone()
     };
     Ok((nuevo, efecto))
 }
