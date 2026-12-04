@@ -16,6 +16,11 @@ use soroban_sdk::{Address, Env};
 /// 2026-12-03 12:00 hora de Costa Rica (18:00 UTC).
 const MEDIODIA_CR: u64 = 1_796_320_800;
 
+/// Lista vacía de bloqueos para `lanzar`.
+fn sin_bloqueo(env: &Env) -> soroban_sdk::Vec<u32> {
+    soroban_sdk::Vec::new(env)
+}
+
 fn preparar() -> (Env, DadoTicoContractClient<'static>) {
     let env = Env::default();
     env.mock_all_auths();
@@ -29,7 +34,7 @@ fn preparar() -> (Env, DadoTicoContractClient<'static>) {
 fn lanzar_devuelve_un_tiro_y_suma_al_puntaje() {
     let (env, client) = preparar();
     let jugador = Address::generate(&env);
-    let r = client.lanzar(&jugador);
+    let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     assert!((1..=6).contains(&r.valor));
     assert_eq!(r.intentos, 1);
     assert_eq!(r.puntaje_dia, i64::from(r.valor));
@@ -125,14 +130,17 @@ fn quinto_intento_ok_y_sexto_falla_con_sin_intentos() {
     let (env, client) = preparar();
     let jugador = Address::generate(&env);
     for n in 1..=4 {
-        let r = client.lanzar(&jugador);
+        let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
         assert_eq!(r.intentos, n);
         assert!(!r.fin_dia);
     }
-    let quinto = client.lanzar(&jugador);
+    let quinto = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     assert_eq!(quinto.intentos, 5);
     assert!(quinto.fin_dia);
-    assert_eq!(client.try_lanzar(&jugador), Err(Ok(ErrorDado::SinIntentos)));
+    assert_eq!(
+        client.try_lanzar(&jugador, &sin_bloqueo(&client.env)),
+        Err(Ok(ErrorDado::SinIntentos))
+    );
 }
 
 #[test]
@@ -141,10 +149,10 @@ fn dos_jugadores_tienen_intentos_independientes() {
     let ana = Address::generate(&env);
     let beto = Address::generate(&env);
     for _ in 0..5 {
-        client.lanzar(&ana);
+        client.lanzar(&ana, &sin_bloqueo(&client.env));
     }
-    assert!(client.try_lanzar(&ana).is_err());
-    let r = client.lanzar(&beto);
+    assert!(client.try_lanzar(&ana, &sin_bloqueo(&client.env)).is_err());
+    let r = client.lanzar(&beto, &sin_bloqueo(&client.env));
     assert_eq!(r.intentos, 1);
 }
 
@@ -153,17 +161,22 @@ fn cambio_de_dia_reinicia_los_intentos() {
     let (env, client) = preparar();
     let jugador = Address::generate(&env);
     for _ in 0..5 {
-        client.lanzar(&jugador);
+        client.lanzar(&jugador, &sin_bloqueo(&client.env));
     }
-    assert!(client.try_lanzar(&jugador).is_err());
+    assert!(client
+        .try_lanzar(&jugador, &sin_bloqueo(&client.env))
+        .is_err());
 
     // 23:59:59 hora CR del mismo día: sigue bloqueado.
     env.ledger().set_timestamp(MEDIODIA_CR + 12 * 3_600 - 1);
-    assert_eq!(client.try_lanzar(&jugador), Err(Ok(ErrorDado::SinIntentos)));
+    assert_eq!(
+        client.try_lanzar(&jugador, &sin_bloqueo(&client.env)),
+        Err(Ok(ErrorDado::SinIntentos))
+    );
 
     // Medianoche de Costa Rica: día nuevo.
     env.ledger().set_timestamp(MEDIODIA_CR + 12 * 3_600);
-    let r = client.lanzar(&jugador);
+    let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     assert_eq!(r.intentos, 1);
     assert_eq!(r.dia, dia_de_timestamp(MEDIODIA_CR).unwrap() + 1);
 }
@@ -175,14 +188,16 @@ fn lanzar_sin_autorizacion_falla() {
     let id = env.register(DadoTicoContract, ());
     let client = DadoTicoContractClient::new(&env, &id);
     let jugador = Address::generate(&env);
-    assert!(client.try_lanzar(&jugador).is_err());
+    assert!(client
+        .try_lanzar(&jugador, &sin_bloqueo(&client.env))
+        .is_err());
 }
 
 #[test]
 fn lanzar_requiere_la_firma_del_jugador() {
     let (env, client) = preparar();
     let jugador = Address::generate(&env);
-    client.lanzar(&jugador);
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let auths = env.auths();
     assert_eq!(auths.len(), 1);
     assert_eq!(auths[0].0, jugador);
@@ -195,7 +210,7 @@ fn todos_los_tiros_estan_entre_1_y_6() {
     for _ in 0..40 {
         let jugador = Address::generate(&env);
         for _ in 0..5 {
-            let r = client.lanzar(&jugador);
+            let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
             assert!((1..=6).contains(&r.valor));
             vistos[r.valor as usize] = true;
         }
@@ -263,7 +278,7 @@ fn consultas_reflejan_el_estado_del_jugador() {
     assert_eq!(client.ver_jugador(&jugador), Stats::default());
     assert_eq!(client.ver_top().len(), 0);
 
-    let r = client.lanzar(&jugador);
+    let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let estado = client.ver_estado(&jugador);
     assert_eq!(estado.intentos, 1);
     assert_eq!(estado.puntaje_dia, r.puntaje_dia);
@@ -279,12 +294,14 @@ fn cada_tiro_publica_un_evento() {
     let (env, client) = preparar();
     let jugador = Address::generate(&env);
     for _ in 0..5 {
-        client.lanzar(&jugador);
+        client.lanzar(&jugador, &sin_bloqueo(&client.env));
         let eventos = env.events().all().filter_by_contract(&client.address);
         assert_eq!(eventos.events().len(), 1);
     }
     // Un tiro rechazado no publica nada.
-    assert!(client.try_lanzar(&jugador).is_err());
+    assert!(client
+        .try_lanzar(&jugador, &sin_bloqueo(&client.env))
+        .is_err());
     assert_eq!(env.events().all().events().len(), 0);
 }
 
@@ -298,9 +315,9 @@ fn avanzar_dias(env: &Env, dias: u32) {
 
 /// Juega los 5 intentos del día y devuelve el puntaje final.
 fn jugar_dia(client: &DadoTicoContractClient, jugador: &Address) -> i64 {
-    let mut ultimo = client.lanzar(jugador);
+    let mut ultimo = client.lanzar(jugador, &sin_bloqueo(&client.env));
     while !ultimo.fin_dia {
-        ultimo = client.lanzar(jugador);
+        ultimo = client.lanzar(jugador, &sin_bloqueo(&client.env));
     }
     ultimo.puntaje_dia
 }
@@ -338,8 +355,10 @@ fn cierre_perezoso_de_un_dia_sin_terminar() {
     let jugador = Address::generate(&env);
     let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
 
-    client.lanzar(&jugador);
-    let parcial = client.lanzar(&jugador).puntaje_dia;
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
+    let parcial = client
+        .lanzar(&jugador, &sin_bloqueo(&client.env))
+        .puntaje_dia;
     let s = client.ver_jugador(&jugador);
     assert_eq!((s.dia_activo, s.ultimo_dia, s.acumulado), (hoy, 0, 0));
 
@@ -350,7 +369,7 @@ fn cierre_perezoso_de_un_dia_sin_terminar() {
     assert_eq!(vista.dia_activo, 0);
 
     // El primer `lanzar` del día nuevo lo cierra de verdad y es consecutivo.
-    let r = client.lanzar(&jugador);
+    let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let s = client.ver_jugador(&jugador);
     assert_eq!(s.ultimo_dia, hoy);
     assert_eq!(s.acumulado, parcial);
@@ -365,10 +384,12 @@ fn cierre_perezoso_funciona_aunque_el_estado_temporal_haya_expirado() {
     let jugador = Address::generate(&env);
     let hoy = dia_de_timestamp(MEDIODIA_CR).unwrap();
 
-    let parcial = client.lanzar(&jugador).puntaje_dia;
+    let parcial = client
+        .lanzar(&jugador, &sin_bloqueo(&client.env))
+        .puntaje_dia;
     // 10 días después: la entrada temporary del día ya superó su TTL.
     avanzar_dias(&env, 10);
-    let r = client.lanzar(&jugador);
+    let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     assert_eq!(r.intentos, 1);
     let s = client.ver_jugador(&jugador);
     assert_eq!(
@@ -469,7 +490,7 @@ fn ttl_temporal_cubre_al_menos_un_dia_y_persistente_queda_extendido() {
     // Un día completo para que haya `mejor` y top.
     jugar_dia(&client, &jugador);
     avanzar_dias(&env, 1);
-    client.lanzar(&jugador);
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
 
     let (temp, stats, top, inst) = ttls(&env, &client, &jugador);
     assert!(temp >= LEDGERS_POR_DIA, "temporary {temp}");
@@ -483,7 +504,7 @@ fn ttl_temporal_cubre_al_menos_un_dia_y_persistente_queda_extendido() {
 fn ttl_persistente_se_renueva_al_volver_a_jugar() {
     let (env, client) = preparar();
     let jugador = Address::generate(&env);
-    client.lanzar(&jugador);
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let antes = env.as_contract(&client.address, || {
         env.storage()
             .persistent()
@@ -498,7 +519,7 @@ fn ttl_persistente_se_renueva_al_volver_a_jugar() {
             .get_ttl(&DataKey::Jugador(jugador.clone()))
     });
     assert!(bajo < antes);
-    client.lanzar(&jugador);
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let (temp, despues, _, inst) = ttls(&env, &client, &jugador);
     assert_eq!(despues, antes);
     assert!(temp >= LEDGERS_POR_DIA);
@@ -630,7 +651,7 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
         let mut previo = client.ver_estado(&jugador);
         assert_eq!(previo.cadena, Cadena::Vacia);
         for _ in 0..5 {
-            let r = client.lanzar(&jugador);
+            let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
             let estado = client.ver_estado(&jugador);
             match r.efecto {
                 Efecto::InicioCadena(v, p) => {
@@ -863,7 +884,7 @@ fn provocar_tres_seises(
             crate::almacenamiento::guardar_estado(env, jugador, &previo);
             crate::almacenamiento::guardar_stats(env, jugador, stats);
         });
-        let r = client.lanzar(jugador);
+        let r = client.lanzar(jugador, &sin_bloqueo(&client.env));
         if r.valor == 6 {
             return r;
         }
@@ -892,7 +913,7 @@ fn integracion_tres_seises_cierran_el_dia_sin_tocar_el_mejor() {
 
     // El resto del día responde `DiaTerminado`.
     assert_eq!(
-        client.try_lanzar(&jugador),
+        client.try_lanzar(&jugador, &sin_bloqueo(&client.env)),
         Err(Ok(ErrorDado::DiaTerminado))
     );
     let estado = client.ver_estado(&jugador);
@@ -922,7 +943,7 @@ fn integracion_tres_seises_no_se_cuentan_dos_veces_al_dia_siguiente() {
     // Día siguiente: no hay cierre perezoso pendiente que repetir.
     avanzar_dias(&env, 1);
     assert_eq!(client.ver_jugador(&jugador).ultimo_dia, hoy);
-    let primero = client.lanzar(&jugador);
+    let primero = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let s = client.ver_jugador(&jugador);
     assert_eq!((s.ultimo_dia, s.acumulado, s.mejor), (hoy, 0, 100));
     if !primero.fin_dia {
@@ -932,7 +953,7 @@ fn integracion_tres_seises_no_se_cuentan_dos_veces_al_dia_siguiente() {
     // Al cerrar ese día, es consecutivo con el de los tres 6: racha = su puntaje.
     let mut ultimo = primero;
     while !ultimo.fin_dia {
-        ultimo = client.lanzar(&jugador);
+        ultimo = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     }
     let s = client.ver_jugador(&jugador);
     assert_eq!(s.ultimo_dia, hoy + 1);
@@ -1045,7 +1066,7 @@ fn integracion_ver_estado_muestra_historial_coherente_y_dia_nuevo_vacio() {
         let mut previo = client.ver_estado(&jugador);
         assert_eq!((previo.penultimo, previo.ultimo), (None, None));
         loop {
-            let r = client.lanzar(&jugador);
+            let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
             let estado = client.ver_estado(&jugador);
             if matches!(r.efecto, Efecto::Escalerita(_)) {
                 assert_eq!((estado.penultimo, estado.ultimo), (None, None));
@@ -1062,13 +1083,13 @@ fn integracion_ver_estado_muestra_historial_coherente_y_dia_nuevo_vacio() {
 
     // Un día nuevo empieza sin historial: no se hereda del día anterior.
     let jugador = Address::generate(&env);
-    client.lanzar(&jugador);
-    client.lanzar(&jugador);
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
+    client.lanzar(&jugador, &sin_bloqueo(&client.env));
     assert!(client.ver_estado(&jugador).penultimo.is_some());
     avanzar_dias(&env, 1);
     let nuevo = client.ver_estado(&jugador);
     assert_eq!((nuevo.penultimo, nuevo.ultimo), (None, None));
-    let r = client.lanzar(&jugador);
+    let r = client.lanzar(&jugador, &sin_bloqueo(&client.env));
     let estado = client.ver_estado(&jugador);
     assert_eq!((estado.penultimo, estado.ultimo), (None, Some(r.valor)));
 }

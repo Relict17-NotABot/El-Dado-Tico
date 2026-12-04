@@ -11,6 +11,7 @@ pub use tipos::{
     TiroPendiente,
 };
 
+use bloqueos::Bloqueo;
 use soroban_sdk::{contract, contractimpl, Address, Env, Vec};
 
 #[contract]
@@ -24,7 +25,14 @@ impl DadoTicoContract {
     }
 
     /// Lanza el dado para `jugador`. Máximo 5 intentos por día de Costa Rica.
-    pub fn lanzar(env: Env, jugador: Address) -> Result<ResultadoTiro, ErrorDado> {
+    ///
+    /// `bloquear` es la elección de bloqueo para este tiro (vacía si no se
+    /// bloquea nada); debe corresponder a las ofertas guardadas en el día.
+    pub fn lanzar(
+        env: Env,
+        jugador: Address,
+        bloquear: Vec<u32>,
+    ) -> Result<ResultadoTiro, ErrorDado> {
         jugador.require_auth();
 
         let hoy = reglas::dia_de_timestamp(env.ledger().timestamp())?;
@@ -36,7 +44,8 @@ impl DadoTicoContract {
 
         // Valida antes de consumir aleatoriedad: sin intentos no hay tiro.
         reglas::validar_intento(&estado)?;
-        let valor = Self::tirar_dado(&env)?;
+        let bloqueo = Self::validar_bloqueo(&estado, &bloquear)?;
+        let valor = Self::tirar_dado(&env, &bloqueo)?;
         let (nuevo, efecto) = reglas::aplicar_tiro(&estado, valor)?;
 
         almacenamiento::guardar_estado(&env, &jugador, &nuevo);
@@ -83,10 +92,34 @@ impl DadoTicoContract {
 }
 
 impl DadoTicoContract {
-    /// Tiro 1..=6 con el PRNG del entorno (no apto para dinero real: ver README).
-    fn tirar_dado(env: &Env) -> Result<u32, ErrorDado> {
-        let valor: u64 = env.prng().gen_range(1..=6);
-        u32::try_from(valor).map_err(|_| ErrorDado::TiroFueraDeRango)
+    /// Convierte la elección (`Vec<u32>`) y la valida contra las ofertas del día.
+    fn validar_bloqueo(estado: &EstadoDia, bloquear: &Vec<u32>) -> Result<Bloqueo, ErrorDado> {
+        let ofertas = estado.ofertas.disponibles();
+        if bloquear.is_empty() {
+            return Ok(Bloqueo::ninguno());
+        }
+        if ofertas.is_none() {
+            return Err(ErrorDado::BloqueoNoDisponible);
+        }
+        if bloquear.len() > 2 {
+            return Err(ErrorDado::BloqueoInvalido);
+        }
+        let mut buffer = [0u32; 2];
+        for (hueco, valor) in buffer.iter_mut().zip(bloquear.iter()) {
+            *hueco = valor;
+        }
+        let n = usize::try_from(bloquear.len()).map_err(|_| ErrorDado::BloqueoInvalido)?;
+        let eleccion = buffer.get(..n).ok_or(ErrorDado::BloqueoInvalido)?;
+        bloqueos::validar_eleccion(ofertas, eleccion)
+    }
+
+    /// Tiro con el PRNG del entorno entre las caras no bloqueadas
+    /// (no apto para dinero real: ver README).
+    fn tirar_dado(env: &Env, bloqueo: &Bloqueo) -> Result<u32, ErrorDado> {
+        let caras = bloqueos::caras_permitidas(bloqueo).len();
+        let idx: u64 = env.prng().gen_range(0..u64::from(caras));
+        let idx = u32::try_from(idx).map_err(|_| ErrorDado::TiroFueraDeRango)?;
+        bloqueos::tiro_desde_indice(bloqueo, idx)
     }
 }
 
