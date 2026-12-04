@@ -2,11 +2,11 @@
 
 Contrato Soroban (Rust, `soroban-sdk` 30.0.0) para el minijuego **El Dado Tico** en Stellar Testnet.
 
-Estado actual: **Fase 3** — el 1, el jackpot y los tres seises, encima de las cadenas de pares e
-impares (Fase 2) y la base de la Fase 1 (límite de 5 intentos por día, cierre de día normal y
+Estado actual: **Fase 4** — escalerita ascendente, el 1, el jackpot y los tres seises (Fases 3 y 4),
+encima de las cadenas de pares e impares (Fase 2) y la base de la Fase 1 (límite de 5 intentos por día, cierre de día normal y
 perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 
-## Reglas (Fases 1 a 3)
+## Reglas (Fases 1 a 4)
 
 - Cada jugador (`Address`) tiene **5 intentos por día**.
 - El día se calcula como `(timestamp_del_ledger − 6 h) / 86400`, así que reinicia a la
@@ -14,7 +14,7 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 - Cada intento es un tiro `1..=6` con `env.prng()`. El puntaje del día nunca baja de 0
   (aritmética `i64` checked/saturating).
 - **Prioridad por tiro** (solo aplica la primera que corresponda):
-  1. Tres 6 seguidos. 2. Sale 1. 3. Jackpot. 4. Escalerita (Fase 4, pendiente). 5. Pares/impares.
+  1. Tres 6 seguidos. 2. Sale 1. 3. Jackpot. 4. Escalerita. 5. Pares/impares.
 - Antes de las reglas, un **paso común** consume el intento, cuenta los 6 seguidos (+1 con un 6,
   0 con cualquier otro) y consume la zona de peligro.
 - **Tres 6 seguidos** (Fase 3): el puntaje del día y el acumulado de racha pasan a 0 y el día
@@ -26,6 +26,14 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 - **Jackpot** (Fase 3): un 6 justo después de un 1 suma **+50** (`JACKPOT`). Ese 6 no empieza
   cadena. La zona de peligro dura un solo tiro: otro 1 la reactiva; cualquier otro valor la
   consume y se evalúa normal (`1, 3, 6` → 9, sin jackpot).
+- **Escalerita** (Fase 4): si los dos tiros previos del historial y el actual son **ascendentes y
+  consecutivos** (`n, n+1, n+2`), el tiro suma `n × (n+1) × (n+2)` **en lugar de** su valor.
+  Solo cuentan las ascendentes: `6, 5, 4` o `2, 4, 6` no son escalerita.
+  - El historial (`penultimo`, `ultimo`) guarda los dos últimos tiros reales desde la última
+    escalerita, incluidos los resueltos por el 1 y el jackpot (`1, 2, 3` sí es escalerita).
+  - Tras una escalerita se limpian la cadena y el historial: hacen falta tres tiros nuevos para
+    otra (`3, 4, 5, 6` da una sola). El contador de seises **no** se limpia.
+  - Ejemplos: `2, 3, 4` → 29; `4, 5, 6` → 129; `1, 6, 4, 5, 6` → 179 (jackpot y escalerita).
 - **Cadenas de pares e impares** (Fase 2):
   - Sin tiro pendiente: el tiro suma su valor y queda pendiente.
   - Mismo tipo de paridad que el pendiente: se completa el par y la cadena se vacía.
@@ -34,8 +42,8 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
   - Paridad distinta: el tiro empieza cadena nueva, suma su valor y queda pendiente.
   - El producto es solo contra el tiro anterior, nunca acumulado.
   - Ejemplo: `2, 4, 6, 4` → `+2, +8, +6, +24` = 40. Ejemplo: `3, 5` → `+3, −15` → 0 (piso).
-- Máximo posible de un día (prueba exhaustiva de las 7.776 secuencias): **97**, con
-  `1, 6, 5, 6, 6` → 0, 50, 55, 61, 97.
+- Máximo posible de un día (prueba exhaustiva de las 7.776 secuencias): **179**, con
+  `1, 6, 4, 5, 6` → 0, 50, 54, 59, 179. Ningún día tiene dos escaleritas.
 - El **quinto intento cierra el día** (o antes, con tres 6). Un sexto intento falla con
   `ErrorDado::SinIntentos`. Contadores y banderas viven en el `EstadoDia` de cada día.
 - Al cerrar el día:
@@ -47,8 +55,7 @@ perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
   lectura). El cierre es **idempotente**: un día ya cerrado (por ejemplo, por tres 6) no se
   vuelve a contar.
 
-La escalerita (Fase 4) ocupa el hueco 4 del pipeline en `reglas::aplicar_tiro`; los bloqueos
-llegan en la Fase 5.
+Los bloqueos llegan en la Fase 5.
 
 ## Funciones públicas
 
@@ -72,9 +79,11 @@ y datos `dia, valor, puntaje_dia, intentos, fin_dia, efecto`.
 | `Uno` | `(puntos_perdidos)` | Salió un 1: el puntaje del día que se perdió. |
 | `Jackpot` | `(puntos_ganados)` | 6 tras un 1: siempre 50. |
 | `TresSeises` | `(puntaje_dia_perdido, racha_perdida)` | Se perdió el día y la racha. |
+| `Escalerita` | `(puntos)` | `n, n+1, n+2` ascendente: suma el producto. |
 
 `ResultadoTiro.fin_dia` indica que el día terminó (quinto tiro o tres 6). `EstadoDia` expone además
-`seises_seguidos`, `zona_peligro` y `cerrado` (día terminado).
+`seises_seguidos`, `zona_peligro`, `cerrado` (día terminado) y el historial de escaleras
+`penultimo`/`ultimo` (por ejemplo, con `4, 5` el frontend puede avisar que un 6 hace escalerita).
 
 `EstadoDia.cadena` es `Cadena::Vacia` o `Cadena::Pendiente(TiroPendiente { valor, par })`. Equivale
 a un `Option<TiroPendiente>`: se usa un enum porque `soroban-sdk` 30 no genera la conversión XDR de
