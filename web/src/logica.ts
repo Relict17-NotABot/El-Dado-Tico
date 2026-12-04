@@ -121,7 +121,7 @@ export function pistaCadena(par: boolean): string {
 }
 
 /** Sello y texto para un efecto. */
-export function selloDe(efecto: Efecto): Sello {
+export function selloDe(efecto: Efecto, finDia = false): Sello {
   switch (efecto.tag) {
     case "InicioCadena": {
       const [valor, puntos] = efecto.values;
@@ -136,16 +136,19 @@ export function selloDe(efecto: Efecto): Sello {
       return { titulo: "Par de impares", detalle: `${a} × ${b} = ${n(puntos)}`, tono: "mal" };
     }
     case "Uno": {
-      const [perdidos] = efecto.values;
+      const [puntos] = efecto.values;
+      if (finDia) {
+        return { titulo: "¡Uy, un 1!", detalle: n(puntos) > 0 ? `Último tiro: se fueron ${n(puntos)} puntos` : "Último tiro: el día cierra en 0", tono: "mal" };
+      }
       return {
         titulo: "¡Uy, un 1!",
-        detalle: n(perdidos) > 0 ? `Perdiste ${n(perdidos)} puntos. Si el próximo es 6: jackpot` : "Puntaje a 0. Si el próximo es 6: jackpot",
+        detalle: n(puntos) > 0 ? `${n(puntos)} puntos en riesgo: un 6 los salva y suma +50` : "Si el próximo es 6: jackpot de +50",
         tono: "mal",
       };
     }
     case "Jackpot": {
       const [puntos] = efecto.values;
-      return { titulo: "¡JACKPOT!", detalle: `6 después del 1: +${n(puntos)}`, tono: "mega" };
+      return { titulo: "¡JACKPOT!", detalle: `6 después del 1: salvas tus puntos y +${n(puntos)}`, tono: "mega" };
     }
     case "TresSeises": {
       const [dia, racha] = efecto.values;
@@ -156,6 +159,15 @@ export function selloDe(efecto: Efecto): Sello {
       return { titulo: "¡Escalerita!", detalle: `Producto de la escalera: +${n(puntos)}`, tono: "mega" };
     }
   }
+}
+
+/**
+ * Tras un 1, si el tiro siguiente no fue 6, los puntos en riesgo se perdieron:
+ * el sello lo dice antes del efecto normal del tiro.
+ */
+export function selloTrasRiesgo(sello: Sello, perdidos: number): Sello {
+  if (perdidos <= 0) return sello;
+  return { ...sello, detalle: `No salió 6: se fueron ${perdidos} puntos. ${sello.detalle}`, tono: sello.tono === "neutro" ? "mal" : sello.tono };
 }
 
 /** Dirección abreviada: GABC…WXYZ. */

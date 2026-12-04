@@ -19,6 +19,7 @@ import {
   pistaCadena,
   proximaMedianoche,
   selloDe,
+  selloTrasRiesgo,
   type Eleccion,
 } from "./logica";
 import { conectar, direccionSilenciosa, enRedCorrecta, hayFreighter } from "./wallet";
@@ -84,7 +85,7 @@ document.querySelector("#app")!.innerHTML = `
         <ul>
           <li><b>5 tiros por día</b> (medianoche de Costa Rica). Tu puntaje del día suma a tu racha si juegas días seguidos.</li>
           <li><b>Par de pares:</b> dos pares seguidos multiplican y suman. <b>Par de impares:</b> multiplican y restan.</li>
-          <li><b>Sale 1:</b> el día queda en 0… pero si el siguiente es <b>6</b>, ¡jackpot de +50!</li>
+          <li><b>Sale 1:</b> tus puntos del día quedan <b>en riesgo</b>. Si el siguiente es <b>6</b>, los salvas y ganas ¡jackpot de +50! Si no, se pierden.</li>
           <li><b>Escalerita</b> (n, n+1, n+2): sumas el producto de los tres.</li>
           <li><b>Tres 6 seguidos:</b> pierdes el día y la racha.</li>
           <li>Del tiro 2 al 4 puedes <b>bloquear</b> caras con una de las ofertas: A, B o el par.</li>
@@ -200,7 +201,7 @@ function introHTML(): string {
     <ul class="intro">
       <li><span>🎲</span> 5 tiros al día, el puntaje se acumula en racha.</li>
       <li><span>✨</span> Pares, escaleritas y jackpot multiplican.</li>
-      <li><span>💀</span> Un 1 te deja en 0. Tres 6 te tumban el día.</li>
+      <li><span>💀</span> Un 1 pone tus puntos en riesgo: solo un 6 los salva. Tres 6 te tumban el día.</li>
     </ul>`;
 }
 
@@ -318,7 +319,10 @@ function renderMarcador(): void {
   const cadena = e?.cadena.tag === "Pendiente" ? e.cadena.values[0] : null;
   const pistas: string[] = [];
   if (cadena) pistas.push(`${pistaCadena(cadena.par)} (abrió con ${cadena.valor})`);
-  if (e?.zona_peligro) pistas.push("¡Zona jackpot! Un 6 ahora da +50");
+  if (e?.zona_peligro) {
+    const enRiesgo = Number(e.puntaje_dia);
+    pistas.push(enRiesgo > 0 ? `¡${enRiesgo} puntos en riesgo! Un 6 los salva y suma +50` : "¡Zona jackpot! Un 6 ahora da +50");
+  }
   if ((e?.seises_seguidos ?? 0) === 2) pistas.push("Cuidado: dos 6 seguidos");
   el.innerHTML = `
     <div class="marcador-fila">
@@ -447,6 +451,7 @@ async function alLanzar(): Promise<void> {
   if (!app.direccion || app.tirando) return;
   efectos.desbloquearAudio();
   const bloquear = listaBloqueo(app.eleccion);
+  const enRiesgo = app.estado?.zona_peligro ? Number(app.estado.puntaje_dia) : 0;
   app.tirando = true;
   app.paso = null;
   app.aviso = null;
@@ -470,7 +475,8 @@ async function alLanzar(): Promise<void> {
     app.tirando = false;
     render();
     app.puntajeVisible = Number(r.puntaje_dia);
-    efectos.celebrar(selloDe(r.efecto), $("#sello"), antes, Number(r.puntaje_dia), r.fin_dia);
+    const perdidos = r.valor !== 6 ? enRiesgo : 0;
+    efectos.celebrar(selloTrasRiesgo(selloDe(r.efecto, r.fin_dia), perdidos), $("#sello"), antes, Number(r.puntaje_dia), r.fin_dia);
     // Refresco en segundo plano: no bloquea las animaciones.
     void refrescarJugador().then(render).catch(() => undefined);
     void refrescarTop();
