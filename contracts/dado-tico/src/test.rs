@@ -797,7 +797,7 @@ fn tabla_de_secuencias_de_la_fase_3() {
 }
 
 #[test]
-fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
+fn exhaustiva_7776_secuencias_puntaje_acotado_y_una_escalerita_max() {
     // Máximo según las reglas: [1, 6, 4, 5, 6] → 0, 50, 54, 59, 179
     // (jackpot y luego escalerita 4, 5, 6).
     const MAXIMO_DIA: i64 = 179;
@@ -810,9 +810,15 @@ fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
             resto /= 6;
         }
         let mut estado = EstadoDia::nuevo(1);
+        let mut escaleras = 0;
         for (i, v) in tiros.iter().enumerate() {
             match aplicar_tiro(&estado, *v) {
-                Ok((siguiente, _)) => estado = siguiente,
+                Ok((siguiente, efecto)) => {
+                    if matches!(efecto, Efecto::Escalerita(_)) {
+                        escaleras += 1;
+                    }
+                    estado = siguiente;
+                }
                 // Solo puede fallar porque el día ya terminó por tres 6.
                 Err(e) => {
                     assert_eq!(e, ErrorDado::DiaTerminado, "{tiros:?}");
@@ -824,6 +830,8 @@ fn exhaustiva_7776_secuencias_sin_panics_y_puntaje_acotado() {
             assert!(estado.puntaje_dia <= MAXIMO_DIA, "{tiros:?}");
         }
         assert!(estado.cerrado, "{tiros:?}");
+        // En 5 tiros no caben dos escaleritas (cada una consume 3 tiros nuevos).
+        assert!(escaleras <= 1, "{tiros:?}");
         if estado.puntaje_dia > maximo.0 {
             maximo = (estado.puntaje_dia, tiros);
         }
