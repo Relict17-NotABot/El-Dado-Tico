@@ -95,6 +95,11 @@ pub fn guardar_top(env: &Env, top: &Vec<EntradaTop>) {
 ///
 /// Si el jugador ya estaba, se reemplaza su entrada anterior: nunca hay
 /// más de una entrada por dirección ni estructuras sin límite.
+/// `true` si el jugador ya tiene una entrada en el top.
+pub fn esta_en_top(env: &Env, jugador: &Address) -> bool {
+    leer_top(env).iter().any(|e| e.jugador == *jugador)
+}
+
 pub fn registrar_top(env: &Env, jugador: &Address, mejor: i64) {
     let actual = leer_top(env);
     let mut sin_jugador = Vec::new(env);

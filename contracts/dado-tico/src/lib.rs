@@ -57,8 +57,12 @@ impl DadoTicoContract {
         // Con tres 6 el día se cierra aquí mismo con la racha en 0.
         let (stats, efecto) = reglas::registrar_progreso(&stats, &nuevo, efecto)?;
         almacenamiento::guardar_stats(&env, &jugador, &stats);
-        // El top solo se reescribe cuando el jugador mejora su marca.
-        if stats.mejor > previas.mejor {
+        // El top se reescribe cuando el jugador mejora su marca, o cuando cierra
+        // un día y todavía no está en el top (así entra también con 0).
+        let cerro_dia = stats.ultimo_dia != previas.ultimo_dia;
+        if stats.mejor > previas.mejor
+            || (cerro_dia && !almacenamiento::esta_en_top(&env, &jugador))
+        {
             almacenamiento::registrar_top(&env, &jugador, stats.mejor);
         }
         let mut bloqueados = Vec::new(&env);
