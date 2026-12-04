@@ -1090,3 +1090,37 @@ fn caras_permitidas_quitan_las_bloqueadas() {
     );
     assert_eq!(caras_permitidas(&Bloqueo::dos(6, 1)).len(), 4);
 }
+
+#[test]
+fn exhaustiva_22_conjuntos_de_bloqueo_y_todos_sus_indices() {
+    use crate::bloqueos::{caras_permitidas, tiro_desde_indice, Bloqueo};
+    let mut conjuntos = std::vec![Bloqueo::ninguno()];
+    for x in 1..=6 {
+        conjuntos.push(Bloqueo::una(x));
+    }
+    for x in 1..=6 {
+        for y in (x + 1)..=6 {
+            conjuntos.push(Bloqueo::dos(x, y));
+        }
+    }
+    assert_eq!(conjuntos.len(), 22);
+
+    for bloqueo in conjuntos {
+        let caras = caras_permitidas(&bloqueo);
+        assert_eq!(caras.len() as usize, 6 - bloqueo.caras().len());
+        let mut vistas = std::vec::Vec::new();
+        for idx in 0..caras.len() {
+            let tiro = tiro_desde_indice(&bloqueo, idx).unwrap();
+            assert!((1..=6).contains(&tiro));
+            assert!(!bloqueo.contiene(tiro), "{bloqueo:?} dio {tiro}");
+            vistas.push(tiro);
+        }
+        // Se cubren todas las caras permitidas, cada una una vez.
+        assert_eq!(vistas.as_slice(), caras.como_slice());
+        // Un índice fuera de rango es error, no panic.
+        assert_eq!(
+            tiro_desde_indice(&bloqueo, caras.len()),
+            Err(ErrorDado::TiroFueraDeRango)
+        );
+    }
+}
