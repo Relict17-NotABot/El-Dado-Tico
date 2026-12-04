@@ -231,6 +231,8 @@ fn registrar_progreso_guarda_parcial_o_cierra() {
         puntaje_dia: 7,
         cerrado: false,
         cadena: Cadena::Vacia,
+        seises_seguidos: 0,
+        zona_peligro: false,
     };
     let s1 = registrar_progreso(&stats, &parcial).unwrap();
     assert_eq!((s1.dia_activo, s1.puntaje_activo), (8, 7));
@@ -635,11 +637,11 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
         for _ in 0..5 {
             let r = client.lanzar(&jugador);
             let estado = client.ver_estado(&jugador);
-            let puntos = match r.efecto {
+            match r.efecto {
                 Efecto::InicioCadena(v, p) => {
                     assert_eq!(v, r.valor);
                     assert_eq!(estado.cadena, Cadena::Pendiente(TiroPendiente::de(v)));
-                    p
+                    assert_eq!(r.puntaje_dia, (previo.puntaje_dia + p).max(0));
                 }
                 Efecto::ParPares(a, v, p) | Efecto::ParImpares(a, v, p) => {
                     assert_eq!(v, r.valor);
@@ -648,11 +650,34 @@ fn ver_estado_expone_la_cadena_coherente_con_cada_tiro() {
                     assert_eq!(pendiente.par, v % 2 == 0);
                     assert_eq!(p.abs(), i64::from(a * v));
                     assert_eq!(estado.cadena, Cadena::Vacia);
-                    p
+                    assert_eq!(r.puntaje_dia, (previo.puntaje_dia + p).max(0));
                 }
-            };
-            assert_eq!(r.puntaje_dia, (previo.puntaje_dia + puntos).max(0));
+                Efecto::Uno(perdidos) => {
+                    assert_eq!(r.valor, 1);
+                    assert_eq!(perdidos, previo.puntaje_dia);
+                    assert_eq!(r.puntaje_dia, 0);
+                    assert_eq!(estado.cadena, Cadena::Vacia);
+                    assert!(estado.zona_peligro);
+                }
+                Efecto::Jackpot(ganados) => {
+                    assert_eq!(r.valor, 6);
+                    assert!(previo.zona_peligro);
+                    assert_eq!(ganados, crate::reglas::JACKPOT);
+                    assert_eq!(r.puntaje_dia, previo.puntaje_dia + ganados);
+                    assert_eq!(estado.cadena, Cadena::Vacia);
+                }
+                Efecto::TresSeises(perdidos, _) => {
+                    assert_eq!(r.valor, 6);
+                    assert_eq!(previo.seises_seguidos, 2);
+                    assert_eq!(perdidos, previo.puntaje_dia);
+                    assert_eq!(r.puntaje_dia, 0);
+                    assert!(r.fin_dia);
+                }
+            }
             assert_eq!(estado.puntaje_dia, r.puntaje_dia);
+            if r.fin_dia {
+                break;
+            }
             previo = estado;
         }
     }

@@ -19,11 +19,16 @@ pub struct EstadoDia {
     pub intentos: u32,
     /// Puntaje acumulado del día; nunca baja de 0.
     pub puntaje_dia: i64,
-    /// `true` cuando el día ya se cerró (5 tiros o tres 6 en fases futuras).
+    /// `true` cuando el día terminó: por el quinto tiro o por tres 6 seguidos.
+    /// Cumple el papel de `terminado`; tras tres 6 `lanzar` devuelve `DiaTerminado`.
     pub cerrado: bool,
     /// Tiro que abrió la cadena de pares/impares y espera pareja.
     /// Se expone en `ver_estado` para que el frontend muestre la cadena en curso.
     pub cadena: Cadena,
+    /// Seises consecutivos en este día (el 6 del jackpot también cuenta).
+    pub seises_seguidos: u32,
+    /// `true` si el tiro anterior fue un 1. Dura solo un tiro.
+    pub zona_peligro: bool,
 }
 
 /// Equivalente a `Option<TiroPendiente>`.
@@ -76,6 +81,8 @@ impl EstadoDia {
             puntaje_dia: 0,
             cerrado: false,
             cadena: Cadena::Vacia,
+            seises_seguidos: 0,
+            zona_peligro: false,
         }
     }
 }
@@ -131,6 +138,13 @@ pub enum Efecto {
     ParPares(u32, u32, i64),
     /// Par de impares: resta `anterior × actual`: `(anterior, actual, puntos < 0)`.
     ParImpares(u32, u32, i64),
+    /// Salió un 1: el puntaje del día vuelve a 0. `(puntos_perdidos)`.
+    Uno(i64),
+    /// Salió un 6 justo después de un 1: `(puntos_ganados)` (siempre `JACKPOT`).
+    Jackpot(i64),
+    /// Tres 6 seguidos: se pierde el día y la racha.
+    /// `(puntaje_dia_perdido, racha_perdida)`. `mejor` no se toca.
+    TresSeises(i64, i64),
 }
 
 /// Resultado devuelto por `lanzar` y publicado como evento.

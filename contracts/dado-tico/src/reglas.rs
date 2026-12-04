@@ -9,6 +9,8 @@ use crate::tipos::{Cadena, Efecto, EstadoDia, ResultadoTiro, Stats, TiroPendient
 
 /// Intentos por jugador y día.
 pub const INTENTOS_POR_DIA: u32 = 5;
+/// Puntos del jackpot (un 6 justo después de un 1).
+pub const JACKPOT: i64 = 50;
 /// Un día tiene 86.400 segundos; ~17.280 ledgers (5 s/ledger).
 pub const SEGUNDOS_POR_DIA: u64 = 86_400;
 /// Costa Rica es UTC-6: restamos 6 h para que el día cambie a medianoche local.
@@ -62,6 +64,8 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
         // El quinto tiro cierra el día.
         cerrado: intentos == INTENTOS_POR_DIA,
         cadena,
+        seises_seguidos: estado.seises_seguidos,
+        zona_peligro: estado.zona_peligro,
     };
     Ok((nuevo, efecto))
 }
