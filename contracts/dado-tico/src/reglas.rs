@@ -56,22 +56,51 @@ pub fn aplicar_tiro(estado: &EstadoDia, valor: u32) -> Result<(EstadoDia, Efecto
     validar_intento(estado)?;
 
     let base = paso_comun(estado, valor)?;
+    let (nuevo, efecto) = aplicar_reglas(estado, &base, valor)?;
+    Ok((actualizar_historial(nuevo, valor, &efecto), efecto))
+}
 
+/// Reglas por prioridad sobre el estado ya pasado por el paso común.
+/// `previo` es el estado antes del tiro (para la zona de peligro).
+fn aplicar_reglas(
+    previo: &EstadoDia,
+    base: &EstadoDia,
+    valor: u32,
+) -> Result<(EstadoDia, Efecto), ErrorDado> {
     // 1. Tres 6 seguidos.
     if base.seises_seguidos >= SEISES_PARA_PERDER {
-        return Ok(regla_tres_seises(&base));
+        return Ok(regla_tres_seises(base));
     }
     // 2. Sale 1.
     if valor == 1 {
-        return Ok(regla_uno(&base));
+        return Ok(regla_uno(base));
     }
     // 3. Jackpot: 6 justo después de un 1 (zona de peligro del estado previo).
-    if valor == 6 && estado.zona_peligro {
-        return regla_jackpot(&base);
+    if valor == 6 && previo.zona_peligro {
+        return regla_jackpot(base);
     }
     // 4. Escalerita: reservado para la Fase 4.
     // 5. Pares/impares.
-    regla_cadena(&base, valor)
+    regla_cadena(base, valor)
+}
+
+/// Historial de escaleras al final de cada tiro: si hubo escalerita se vacía;
+/// si no, se desplaza (`penultimo = ultimo; ultimo = tiro`). Aplica a todos
+/// los tiros, incluidos los resueltos por el 1 y el jackpot.
+fn actualizar_historial(estado: EstadoDia, valor: u32, efecto: &Efecto) -> EstadoDia {
+    if matches!(efecto, Efecto::Escalerita(_)) {
+        EstadoDia {
+            ultimo: None,
+            penultimo: None,
+            ..estado
+        }
+    } else {
+        EstadoDia {
+            penultimo: estado.ultimo,
+            ultimo: Some(valor),
+            ..estado
+        }
+    }
 }
 
 /// Paso común antes de las reglas: consume un intento, actualiza el contador

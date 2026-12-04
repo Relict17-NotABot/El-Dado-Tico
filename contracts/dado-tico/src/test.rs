@@ -931,3 +931,14 @@ fn integracion_tres_seises_no_se_cuentan_dos_veces_al_dia_siguiente() {
     }
     assert_eq!(s.mejor, 100.max(s.acumulado));
 }
+
+#[test]
+fn historial_se_desplaza_en_cada_tiro_incluidos_el_1_y_el_jackpot() {
+    let (estado, _) = forzar(&[5]);
+    assert_eq!((estado.penultimo, estado.ultimo), (None, Some(5)));
+    let (estado, _) = forzar(&[5, 1]);
+    assert_eq!((estado.penultimo, estado.ultimo), (Some(5), Some(1)));
+    let (estado, efectos) = forzar(&[5, 1, 6]);
+    assert_eq!(efectos[2], Efecto::Jackpot(50));
+    assert_eq!((estado.penultimo, estado.ultimo), (Some(1), Some(6)));
+}
