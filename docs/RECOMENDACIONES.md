@@ -7,7 +7,7 @@ aplican como modificaciones.
 |---|---|---|
 | 1 | Dar visibilidad en el top a los días sin terminar | Pendiente |
 | 2 | Decidir qué hacer con `ErrorDado::EstadoInvalido` | Pendiente |
-| 3 | Que el efecto del 1 (Fase 3) informe los puntos perdidos | Pendiente |
+| 3 | Que el efecto del 1 (Fase 3) informe los puntos perdidos | Aplicada en la Fase 3 |
 | 4 | Documentar el desempate del top | Pendiente |
 | 5 | Exponer la versión del contrato con `version()` | Pendiente |
 
@@ -35,6 +35,9 @@ Está declarado en `errores.rs` pero ningún camino lo devuelve.
 Cuando "sale 1" ponga el puntaje del día en 0, conviene que el `Efecto` traiga cuánto se perdió,
 por ejemplo `Efecto::SaleUno(puntos_perdidos)`, para que el frontend muestre "perdiste N puntos".
 Lo mismo para los tres 6 (`puntaje_dia` y `acumulado` perdidos).
+
+**Aplicada en la Fase 3:** `Efecto::Uno(puntos_perdidos)` y
+`Efecto::TresSeises(puntaje_dia_perdido, racha_perdida)`.
 
 ## 4. Documentar el desempate del top
 

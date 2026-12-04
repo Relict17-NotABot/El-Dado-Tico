@@ -2,17 +2,30 @@
 
 Contrato Soroban (Rust, `soroban-sdk` 30.0.0) para el minijuego **El Dado Tico** en Stellar Testnet.
 
-Estado actual: **Fase 2** — cadenas de pares e impares sobre la base de la Fase 1 (límite de
-5 intentos por día, cierre de día normal y perezoso, racha acumulada, `mejor`, top 10, consultas y
-eventos).
+Estado actual: **Fase 3** — el 1, el jackpot y los tres seises, encima de las cadenas de pares e
+impares (Fase 2) y la base de la Fase 1 (límite de 5 intentos por día, cierre de día normal y
+perezoso, racha acumulada, `mejor`, top 10, consultas y eventos).
 
-## Reglas (Fases 1 y 2)
+## Reglas (Fases 1 a 3)
 
 - Cada jugador (`Address`) tiene **5 intentos por día**.
 - El día se calcula como `(timestamp_del_ledger − 6 h) / 86400`, así que reinicia a la
   **medianoche de Costa Rica** (UTC−6).
 - Cada intento es un tiro `1..=6` con `env.prng()`. El puntaje del día nunca baja de 0
   (aritmética `i64` checked/saturating).
+- **Prioridad por tiro** (solo aplica la primera que corresponda):
+  1. Tres 6 seguidos. 2. Sale 1. 3. Jackpot. 4. Escalerita (Fase 4, pendiente). 5. Pares/impares.
+- Antes de las reglas, un **paso común** consume el intento, cuenta los 6 seguidos (+1 con un 6,
+  0 con cualquier otro) y consume la zona de peligro.
+- **Tres 6 seguidos** (Fase 3): el puntaje del día y el acumulado de racha pasan a 0 y el día
+  termina de inmediato; el resto del día `lanzar` devuelve `DiaTerminado`. El `mejor` no se toca.
+  El día cuenta como jugado (`ultimo_dia = hoy`), así que la racha sigue desde 0 mañana. El 6 del
+  jackpot también cuenta: `1, 6, 6, 6` pierde el día.
+- **Sale 1** (Fase 3): el puntaje del día pasa a 0, la cadena se limpia y se activa la **zona de
+  peligro**. Consume el intento, pero no se pierden los restantes.
+- **Jackpot** (Fase 3): un 6 justo después de un 1 suma **+50** (`JACKPOT`). Ese 6 no empieza
+  cadena. La zona de peligro dura un solo tiro: otro 1 la reactiva; cualquier otro valor la
+  consume y se evalúa normal (`1, 3, 6` → 9, sin jackpot).
 - **Cadenas de pares e impares** (Fase 2):
   - Sin tiro pendiente: el tiro suma su valor y queda pendiente.
   - Mismo tipo de paridad que el pendiente: se completa el par y la cadena se vacía.
@@ -21,18 +34,21 @@ eventos).
   - Paridad distinta: el tiro empieza cadena nueva, suma su valor y queda pendiente.
   - El producto es solo contra el tiro anterior, nunca acumulado.
   - Ejemplo: `2, 4, 6, 4` → `+2, +8, +6, +24` = 40. Ejemplo: `3, 5` → `+3, −15` → 0 (piso).
-  - En esta fase el 1 es un impar normal y el 6 un par normal.
-- El **quinto intento cierra el día**. Un sexto intento falla con `ErrorDado::SinIntentos`.
+- Máximo posible de un día (prueba exhaustiva de las 7.776 secuencias): **97**, con
+  `1, 6, 5, 6, 6` → 0, 50, 55, 61, 97.
+- El **quinto intento cierra el día** (o antes, con tres 6). Un sexto intento falla con
+  `ErrorDado::SinIntentos`. Contadores y banderas viven en el `EstadoDia` de cada día.
 - Al cerrar el día:
   - si el día cerrado anterior fue **ayer**: `acumulado += puntaje_dia`;
   - si saltó algún día: `acumulado = puntaje_dia`;
   - `mejor = max(mejor, acumulado)`; el top 10 se ordena por `mejor`.
 - **Cierre perezoso**: si el jugador dejó un día sin terminar, ese día se cierra con el puntaje
   que tenía en el primer `lanzar` de un día nuevo. `ver_jugador` ya lo muestra cerrado (solo
-  lectura).
+  lectura). El cierre es **idempotente**: un día ya cerrado (por ejemplo, por tres 6) no se
+  vuelve a contar.
 
-Las reglas del 1, el jackpot, los tres 6, la escalerita y los bloqueos llegan en fases siguientes
-y se aplican **antes** que la regla de cadenas (por prioridad), dentro de `reglas::aplicar_tiro`.
+La escalerita (Fase 4) ocupa el hueco 4 del pipeline en `reglas::aplicar_tiro`; los bloqueos
+llegan en la Fase 5.
 
 ## Funciones públicas
 
@@ -53,6 +69,12 @@ y datos `dia, valor, puntaje_dia, intentos, fin_dia, efecto`.
 | `InicioCadena` | `(valor, puntos)` | Empieza cadena y suma su valor. |
 | `ParPares` | `(anterior, actual, puntos)` | Completa un par de pares: suma el producto. |
 | `ParImpares` | `(anterior, actual, puntos)` | Completa un par de impares: `puntos` negativo. |
+| `Uno` | `(puntos_perdidos)` | Salió un 1: el puntaje del día que se perdió. |
+| `Jackpot` | `(puntos_ganados)` | 6 tras un 1: siempre 50. |
+| `TresSeises` | `(puntaje_dia_perdido, racha_perdida)` | Se perdió el día y la racha. |
+
+`ResultadoTiro.fin_dia` indica que el día terminó (quinto tiro o tres 6). `EstadoDia` expone además
+`seises_seguidos`, `zona_peligro` y `cerrado` (día terminado).
 
 `EstadoDia.cadena` es `Cadena::Vacia` o `Cadena::Pendiente(TiroPendiente { valor, par })`. Equivale
 a un `Option<TiroPendiente>`: se usa un enum porque `soroban-sdk` 30 no genera la conversión XDR de
